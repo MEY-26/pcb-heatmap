@@ -42,28 +42,25 @@ def _env_directory(name):
 def config_root():
     """Per-user configuration directory.
 
-    ``%APPDATA%`` wins when it is present, which keeps Windows (and existing
-    scripts) working when this code runs under a non-Windows interpreter.
+    Windows and POSIX follow their own conventions; a stray ``%APPDATA%`` on a
+    POSIX host (Wine, cross-compilation shells) must not redirect KiCad's files.
     """
-    appdata = _env_directory('APPDATA')
-    if appdata is not None:
-        return appdata
+    if _WINDOWS:
+        return _env_directory('APPDATA') or home() / 'AppData' / 'Roaming'
     return _env_directory('XDG_CONFIG_HOME') or home() / '.config'
 
 
 def state_root():
     """Per-user state directory: logs, caches and analysis run folders."""
-    local = _env_directory('LOCALAPPDATA')
-    if local is not None:
-        return local
+    if _WINDOWS:
+        return _env_directory('LOCALAPPDATA') or home() / 'AppData' / 'Local'
     return _env_directory('XDG_STATE_HOME') or home() / '.local' / 'state'
 
 
 def data_root():
     """Per-user data directory (KiCad plugin and library installs)."""
-    appdata = _env_directory('APPDATA')
-    if appdata is not None:
-        return appdata
+    if _WINDOWS:
+        return _env_directory('APPDATA') or home() / 'AppData' / 'Roaming'
     return _env_directory('XDG_DATA_HOME') or home() / '.local' / 'share'
 
 

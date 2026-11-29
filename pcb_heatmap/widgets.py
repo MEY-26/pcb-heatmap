@@ -117,9 +117,9 @@ class Pill(wx.Control):
         return wx.Colour(getattr(palette, self.TONES.get(self._tone, 'accent'), palette.accent))
 
     def _refresh_size(self):
-        dc = wx.ClientDC(self)
-        dc.SetFont(self.GetFont())
-        width, height = dc.GetTextExtent(self.GetLabel())
+        # Window.GetTextExtent uses the control's own font and works before the
+        # window is shown (a ClientDC is not reliable while laying out).
+        width, height = self.GetTextExtent(self.GetLabel())
         self.SetMinSize((width + self.FromDIP(22), max(self.FromDIP(22), height + self.FromDIP(8))))
         self.InvalidateBestSize()
 
@@ -174,9 +174,7 @@ class PushButton(LightButton):
         self.Refresh()
 
     def DoGetBestSize(self):
-        dc = wx.ClientDC(self)
-        dc.SetFont(self.GetFont())
-        needed = dc.GetTextExtent(self.GetLabelText())[0] + self.FromDIP(48 if self.glyph else 26)
+        needed = self.GetTextExtent(self.GetLabelText())[0] + self.FromDIP(48 if self.glyph else 26)
         # Never let a long translation widen a whole column; the paint path
         # elides instead of clipping the first characters.
         return wx.Size(min(max(self.FromDIP(self._min_width), needed), self.FromDIP(220)),
@@ -440,9 +438,7 @@ class SegmentedControl(wx.Control):
         self.GetEventHandler().ProcessEvent(event)
 
     def DoGetBestSize(self):
-        dc = wx.ClientDC(self)
-        dc.SetFont(self.GetFont())
-        width = sum(dc.GetTextExtent(label)[0] + self.FromDIP(26) for label in self._labels)
+        width = sum(self.GetTextExtent(label)[0] + self.FromDIP(26) for label in self._labels)
         width += self.FromDIP(8)
         if self.max_width:
             width = min(width, int(self.max_width))
@@ -452,10 +448,8 @@ class SegmentedControl(wx.Control):
         pad = self.FromDIP(2)
         available = max(1, width - 2 * pad)
         weights = []
-        dc = wx.ClientDC(self)
-        dc.SetFont(self.GetFont())
         for label in self._labels:
-            weights.append(dc.GetTextExtent(label)[0] + self.FromDIP(26))
+            weights.append(self.GetTextExtent(label)[0] + self.FromDIP(26))
         total = sum(weights) or 1
         rects, x = [], pad
         for weight in weights:
@@ -674,14 +668,12 @@ class MessageBar(wx.Control):
                           'warn': palette.warning, 'error': palette.danger}[self._tone])
 
     def _measure(self):
-        dc = wx.ClientDC(self)
-        dc.SetFont(self.GetFont())
         width = max(self.FromDIP(160), self.GetClientSize().width - self.FromDIP(34))
         words = self._text.split()
         lines, line = [], ''
         for word in words:
             candidate = (line + ' ' + word).strip()
-            if not line or dc.GetTextExtent(candidate)[0] <= width:
+            if not line or self.GetTextExtent(candidate)[0] <= width:
                 line = candidate
             else:
                 lines.append(line)
@@ -689,13 +681,13 @@ class MessageBar(wx.Control):
         if line:
             lines.append(line)
         self._lines = lines
-        return dc, lines
+        return lines
 
     def DoGetBestSize(self):
         if not self._text:
             return wx.Size(-1, 0)
-        dc, lines = self._measure()
-        height = dc.GetTextExtent('Xg')[1]
+        lines = self._measure()
+        height = self.GetTextExtent('Xg')[1]
         return wx.Size(-1, height * max(1, len(lines)) + self.FromDIP(16))
 
     def _paint(self, event):
@@ -705,7 +697,7 @@ class MessageBar(wx.Control):
         dc.Clear()
         if not self._text:
             return
-        _, lines = self._measure()
+        lines = self._measure()
         tone = self._tone_colour()
         width, height = self.GetClientSize()
         gc = _graphics(dc)

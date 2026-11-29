@@ -99,10 +99,12 @@ class CalculationPreferencesTests(unittest.TestCase):
             self.assertEqual(blocker.read_text(encoding='utf8'), 'existing user file')
 
     def test_platform_configuration_path_is_separate_from_board_files(self):
-        with patch.dict(os.environ, {'APPDATA': 'C:/user/config'}):
+        with patch('pcb_heatmap.paths._WINDOWS', True), \
+                patch.dict(os.environ, {'APPDATA': 'C:/user/config'}):
             self.assertEqual(calculation_settings_path(),
                              Path('C:/user/config/kicad/pcb_heatmap/calculation-settings.json'))
-        with patch.dict(os.environ, {'XDG_CONFIG_HOME': '/user/config'}, clear=True):
+        with patch('pcb_heatmap.paths._WINDOWS', False), \
+                patch.dict(os.environ, {'XDG_CONFIG_HOME': '/user/config'}, clear=True):
             self.assertEqual(calculation_settings_path(),
                              Path('/user/config/kicad/pcb_heatmap/calculation-settings.json'))
 

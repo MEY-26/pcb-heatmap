@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from pcb_heatmap import cache
+from pcb_heatmap import cache, paths
 from pcb_heatmap.model import Layer, Pad, RasterBoard, Via
 
 
@@ -41,8 +41,11 @@ class CacheTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.environment = patch.dict(os.environ, {'XDG_STATE_HOME': self.directory.name})
         self.environment.start()
+        self.windows = patch.object(paths, '_WINDOWS', False)
+        self.windows.start()
 
     def tearDown(self):
+        self.windows.stop()
         self.environment.stop()
         self.directory.cleanup()
 
@@ -96,7 +99,9 @@ class CacheTests(unittest.TestCase):
         self.assertIn(cache.cache_key('sha3', 0.5, 500000, 25.0, {'N'}), remaining)
 
     def test_unwritable_cache_directory_is_not_fatal(self):
-        with patch.object(cache, 'cache_directory', return_value=Path('/proc/nope')):
+        blocker = Path(self.directory.name) / 'blocker'
+        blocker.write_text('not a directory', encoding='utf-8')
+        with patch.object(cache, 'cache_directory', return_value=blocker / 'cache'):
             key = cache.cache_key('abc', 0.5, 500000, 25.0, {'N'})
             self.assertIsNone(cache.store(key, make_board()))
             self.assertIsNone(cache.fetch(key))

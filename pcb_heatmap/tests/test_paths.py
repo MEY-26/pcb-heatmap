@@ -12,15 +12,16 @@ from pcb_heatmap import paths
 
 class DirectoryTests(unittest.TestCase):
     def test_xdg_variables_win_on_posix(self):
-        with patch.dict(os.environ, dict(XDG_CONFIG_HOME='/tmp/cfg', XDG_STATE_HOME='/tmp/state',
-                                        XDG_DATA_HOME='/tmp/data'), clear=False):
+        with patch.object(paths, '_WINDOWS', False), \
+                patch.dict(os.environ, dict(XDG_CONFIG_HOME='/tmp/cfg', XDG_STATE_HOME='/tmp/state',
+                                           XDG_DATA_HOME='/tmp/data'), clear=False):
             self.assertEqual(paths.config_root(), Path('/tmp/cfg'))
             self.assertEqual(paths.state_root(), Path('/tmp/state'))
             self.assertEqual(paths.data_root(), Path('/tmp/data'))
 
     def test_posix_fallbacks_are_xdg_documented(self):
         environment = {key: '' for key in ('XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'XDG_DATA_HOME')}
-        with patch.dict(os.environ, environment, clear=False):
+        with patch.object(paths, '_WINDOWS', False), patch.dict(os.environ, environment, clear=False):
             self.assertEqual(paths.config_root(), paths.home() / '.config')
             self.assertEqual(paths.state_root(), paths.home() / '.local' / 'state')
             self.assertEqual(paths.data_root(), paths.home() / '.local' / 'share')
@@ -34,7 +35,8 @@ class DirectoryTests(unittest.TestCase):
             self.assertEqual(paths.settings_directory(), Path('/win/roaming/kicad/pcb_heatmap'))
 
     def test_settings_and_runs_never_land_in_home_root(self):
-        with patch.dict(os.environ, dict(XDG_CONFIG_HOME='/tmp/cfg', XDG_STATE_HOME='/tmp/state')):
+        with patch.object(paths, '_WINDOWS', False), \
+                patch.dict(os.environ, dict(XDG_CONFIG_HOME='/tmp/cfg', XDG_STATE_HOME='/tmp/state')):
             self.assertEqual(paths.calculation_settings_path(),
                              Path('/tmp/cfg/kicad/pcb_heatmap/calculation-settings.json'))
             self.assertEqual(paths.ui_state_path(),
@@ -43,6 +45,7 @@ class DirectoryTests(unittest.TestCase):
 
     def test_new_run_directory_is_created_and_unique(self):
         with tempfile.TemporaryDirectory() as directory, \
+                patch.object(paths, '_WINDOWS', False), \
                 patch.dict(os.environ, dict(XDG_STATE_HOME=directory)):
             first = paths.new_run_directory(timestamp='20260101-120000')
             second = paths.new_run_directory(timestamp='20260101-120000')

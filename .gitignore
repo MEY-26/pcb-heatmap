@@ -18,3 +18,4 @@ dist/
 .review-*.png
 .capture-*.png
 .slider-*.png
+.ci-logs/
