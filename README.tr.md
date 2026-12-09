@@ -43,12 +43,10 @@ PCM derlemesi de başarılı.
 
 ## Kurulum
 
-`PCB_Heatmap-0.4.0-pcm.zip` dosyasını
-[0.4.0 sürüm sayfasından](https://github.com/MEY-26/pcb-heatmap/releases/tag/v0.4.0)
-indir. KiCad Proje Yöneticisi'nde **Plugin and Content Manager → Install from
-File / Dosyadan Kur** yoluyla bu ZIP'i seç. Varsayılan katalog kabulü ayrı bir
-süreçtir; [yayın durumuna bak](PUBLISHING.tr.md). Metadata kabul edilip katalog
-yenilenmeden eklentinin resmî katalog aramasında bulunacağını varsayma.
+Windows için **PCB Heatmap 0.3.4** resmî KiCad kataloğunda kuruluma açık.
+0.4.0 geliştirme sürümünü denemek için `python build_pcm.py` çalıştır ve
+**Plugin and Content Manager → Dosyadan Kur** bölümünde
+`dist/PCB_Heatmap-0.4.0-pcm.zip` dosyasını seç. [Yayın durumuna bak](PUBLISHING.tr.md).
 
 Diğer seçenek, bu depodaki `pcb_heatmap` klasörünü aşağıdaki konumlardan birine
 kopyalamaktır. Mevcut kurulumu önce eklentilerin tarandığı klasörün dışında
