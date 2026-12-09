@@ -51,5 +51,5 @@ hash/size checks passed. Local regression checks passed 77 portable, 38 GUI,
 33 native KiCad and 8 package tests. Source commit:
 `329b61ca07772f853eb4402a2ef6570a21b46ce5`.
 Archive SHA-256: `665ae64d0933888f35a984c7631583bce6775f847fcc3ad4f1b84aba260d82fc`;
-download/install sizes: 124800 / 397198 bytes. Maintainer review and catalogue
-refresh are pending before official PCM availability can be claimed.
+download/install sizes: 124800 / 397198 bytes. KiCad merged !728 on 3 November
+2026. Version 0.3.4 is available in the official PCM catalogue.

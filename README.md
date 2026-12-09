@@ -26,12 +26,10 @@ installs packages automatically.
 
 ## Installation
 
-Download `PCB_Heatmap-0.3.4-pcm.zip` from the
-[0.3.4 release page](https://github.com/MEY-26/pcb-heatmap/releases/tag/v0.3.4).
-In the KiCad Project Manager, open **Plugin and Content Manager → Install from
-File…** and select that ZIP. Default-catalogue acceptance is a separate process;
-see [publication status](PUBLISHING.md). Do not assume the package is available
-by searching the official catalogue until its metadata is accepted and refreshed.
+In the KiCad Project Manager, open **Plugin and Content Manager**, search for
+**PCB Heatmap** in the official catalogue and install version 0.3.4. For offline
+PCM installation, get the ZIP from the [0.3.4 release page](https://github.com/MEY-26/pcb-heatmap/releases/tag/v0.3.4)
+and select **Install from File…**. See [publication status](PUBLISHING.md).
 
 Alternatively, copy this repository's `pcb_heatmap` folder into
 `%APPDATA%/kicad/10.0/scripting/plugins/pcb_heatmap`, backing up an existing

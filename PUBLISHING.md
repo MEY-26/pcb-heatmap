@@ -22,9 +22,9 @@ passed both Linux portable/package and Windows portable/GUI jobs.
 The new package was submitted as [KiCad metadata MR !728](https://gitlab.com/kicad/addons/metadata/-/merge_requests/728).
 [Fork validation/build](https://gitlab.com/MEY-26/metadata/-/pipelines/3021056773)
 and [merge-request validation](https://gitlab.com/MEY-26/metadata/-/pipelines/3021058777)
-passed. The request adds only this package's metadata and 64×64 icon. Maintainer
-review and catalogue refresh are pending; this is not yet official catalogue
-acceptance. Until acceptance, install through **Plugin and Content Manager → Install from File**.
+passed. KiCad merged the package metadata and catalogue icon on 3 November 2026.
+Version 0.3.4 is available in the official [PCM catalogue](https://repository.kicad.org/repository.json).
+The GitHub ZIP is also available for offline installation.
 
 The anonymous public ZIP download was verified: SHA-256
 `665ae64d0933888f35a984c7631583bce6775f847fcc3ad4f1b84aba260d82fc`,

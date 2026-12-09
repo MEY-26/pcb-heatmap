@@ -25,12 +25,10 @@ wxPython, KiCad Python'unda önceden bulunmalıdır; eklenti paket kurmaz.
 
 ## Kurulum
 
-`PCB_Heatmap-0.3.4-pcm.zip` dosyasını
-[0.3.4 sürüm sayfasından](https://github.com/MEY-26/pcb-heatmap/releases/tag/v0.3.4)
-indir. KiCad Proje Yöneticisi'nde **Plugin and Content Manager → Install from
-File / Dosyadan Kur** yoluyla bu ZIP'i seç. Varsayılan katalog kabulü ayrı bir
-süreçtir; [yayın durumuna bak](PUBLISHING.tr.md). Metadata kabul edilip katalog
-yenilenmeden eklentinin resmî katalog aramasında bulunacağını varsayma.
+KiCad Proje Yöneticisi'nde **Plugin and Content Manager** bölümünü aç.
+Resmî katalogda **PCB Heatmap** araması yapıp 0.3.4 sürümünü kur. Çevrimdışı
+kurulum için [0.3.4 sürüm sayfasındaki ZIP'i](https://github.com/MEY-26/pcb-heatmap/releases/tag/v0.3.4)
+indir ve **Dosyadan Kur** seçeneğini kullan. [Yayın durumuna bak](PUBLISHING.tr.md).
 
 Diğer seçenek, bu depodaki `pcb_heatmap` klasörünü
 `%APPDATA%/kicad/10.0/scripting/plugins/pcb_heatmap` konumuna kopyalamaktır.

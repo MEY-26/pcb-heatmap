@@ -21,9 +21,9 @@ Linux hesap/paket ve Windows hesap/arayüz işlerinde başarılı oldu.
 [KiCad metadata başvurusu !728](https://gitlab.com/kicad/addons/metadata/-/merge_requests/728) açıldı.
 [Fork doğrulama/paketleme](https://gitlab.com/MEY-26/metadata/-/pipelines/3021056773)
 ve [başvuru doğrulaması](https://gitlab.com/MEY-26/metadata/-/pipelines/3021058777)
-geçti. Başvuru yalnız yeni paketin metadata dosyasını ve 64×64 ikonunu ekler.
-Bakımcı incelemesi ve katalog yenilemesi bekleniyor; bu, katalog kabulü değildir.
-O zamana kadar ZIP'i **Plugin and Content Manager → Install from File** ile kur.
+geçti. KiCad ekibi paket kaydını ve katalog ikonunu 3 Kasım 2026'da birleştirdi.
+0.3.4 sürümü [resmî PCM kataloğunda](https://repository.kicad.org/repository.json)
+kuruluma açık. Çevrimdışı kurulum için GitHub ZIP'i de kullanılabilir.
 
 Açık ZIP indirmesinde SHA-256
 `665ae64d0933888f35a984c7631583bce6775f847fcc3ad4f1b84aba260d82fc`,

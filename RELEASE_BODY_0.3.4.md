@@ -31,7 +31,7 @@ No private user board or schematic is distributed.
 Download `PCB_Heatmap-0.3.4-pcm.zip` and use **KiCad Plugin and Content Manager →
 Install from File…**. NumPy and wxPython must already exist in KiCad's Python;
 the plugin does not install dependencies. Relaunch the plugin after updating.
-Official KiCad catalogue review and refresh are a separate, pending process.
+Version 0.3.4 is available in the official KiCad PCM catalogue.
 
 ## Türkçe
 
@@ -64,4 +64,4 @@ doğrulaması değildir. Linux/macOS çalışma zamanı doğrulanmadı. Kullanı
 `PCB_Heatmap-0.3.4-pcm.zip` paketini **Plugin and Content Manager → Install from
 File…** ile kur. KiCad Python'unda NumPy ve wxPython önceden bulunmalıdır;
 eklenti bağımlılık kurmaz. Güncellemeden sonra eklentiyi yeniden aç.
-Resmî KiCad katalog incelemesi ve yenilenmesi ayrı süreç olarak bekleniyor.
+0.3.4 sürümü resmî KiCad PCM kataloğunda da kuruluma açık.
