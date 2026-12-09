@@ -3,7 +3,8 @@
 Package identifier: `com.github.mey-26.pcb-heatmap`.
 Source repository: [MEY-26/pcb-heatmap](https://github.com/MEY-26/pcb-heatmap).
 Author: Mehmet Emin Yaman — [MEY-26](https://github.com/MEY-26).
-License: MIT. Target: Windows and Linux / KiCad 10.0, `runtime: swig`, testing status.
+License: MIT. The published 0.3.4 package targets Windows / KiCad 10.0.
+The 0.4.0 development build targets Windows and Linux with `runtime: swig`.
 
 ## First public release
 
@@ -34,8 +35,8 @@ package/icon validators and v1/v2 metadata schemas passed.
 ## Build and immutable artifacts
 
 At the repository root, run `python build_pcm.py`. The package metadata must
-match the runtime version `0.3.4`, use this package identifier, declare only the
-both tested platforms and retain `runtime: swig`.
+match the runtime version, use this package identifier, declare the tested
+platforms and retain `runtime: swig`.
 
 The ZIP metadata omits download fields. Official submission metadata contains
 the public release URL, SHA-256, archive size and extracted install size.
