@@ -47,10 +47,10 @@ pass, plus the canvas smoke test and a deterministic PCM build.
 
 ## Installation
 
-The official KiCad catalogue offers **PCB Heatmap 0.3.4** on Windows. To try the
-0.4.0 development build, run `python build_pcm.py` and select
-`dist/PCB_Heatmap-0.4.0-pcm.zip` in **Plugin and Content Manager → Install from
-File…**. See [publication status](PUBLISHING.md).
+Download the [PCB Heatmap 0.4.0 release ZIP](https://github.com/MEY-26/pcb-heatmap/releases/tag/v0.4.0)
+and select it in **Plugin and Content Manager → Install from File…**.
+The official KiCad catalogue currently offers 0.3.4 on Windows. Follow the
+[0.4.0 catalogue update](https://gitlab.com/kicad/addons/metadata/-/merge_requests/781).
 
 Alternatively, copy this repository's `pcb_heatmap` folder into one of these
 locations, backing up an existing installation outside the scanned plugin

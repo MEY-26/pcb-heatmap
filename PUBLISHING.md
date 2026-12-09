@@ -3,8 +3,16 @@
 Package identifier: `com.github.mey-26.pcb-heatmap`.
 Source repository: [MEY-26/pcb-heatmap](https://github.com/MEY-26/pcb-heatmap).
 Author: Mehmet Emin Yaman — [MEY-26](https://github.com/MEY-26).
-License: MIT. The published 0.3.4 package targets Windows / KiCad 10.0.
-The 0.4.0 development build targets Windows and Linux with `runtime: swig`.
+License: MIT. Version 0.4.0 targets Windows and Linux with `runtime: swig`.
+
+## 0.4.0 release
+
+[PCB Heatmap 0.4.0](https://github.com/MEY-26/pcb-heatmap/releases/tag/v0.4.0)
+was published on 9 December 2026. [KiCad metadata update !781](https://gitlab.com/kicad/addons/metadata/-/merge_requests/781)
+adds 0.4.0 and retains the 0.3.4 Windows entry. The official catalogue currently
+offers 0.3.4. Use the 0.4.0 ZIP with **Install from File…** in PCM.
+[Windows, Linux GUI and package checks](https://github.com/MEY-26/pcb-heatmap/actions/runs/48247105475)
+passed, along with 231 local tests on Windows with KiCad 10.0.8.
 
 ## First public release
 

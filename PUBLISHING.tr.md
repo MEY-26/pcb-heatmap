@@ -3,8 +3,16 @@
 Paket kimliği: `com.github.mey-26.pcb-heatmap`.
 Kaynak depo: [MEY-26/pcb-heatmap](https://github.com/MEY-26/pcb-heatmap).
 Yazar: Mehmet Emin Yaman — [MEY-26](https://github.com/MEY-26).
-Lisans: MIT. Yayımlanan 0.3.4 paketi Windows ve KiCad 10.0 içindir.
-0.4.0 geliştirme paketi Windows ve Linux için `runtime: swig` kullanır.
+Lisans: MIT. 0.4.0, Windows ve Linux için `runtime: swig` kullanır.
+
+## 0.4.0 yayını
+
+[PCB Heatmap 0.4.0](https://github.com/MEY-26/pcb-heatmap/releases/tag/v0.4.0)
+9 Aralık 2026'da yayımlandı. [KiCad metadata güncellemesi !781](https://gitlab.com/kicad/addons/metadata/-/merge_requests/781)
+0.4.0'ı ekliyor ve 0.3.4 Windows kaydını koruyor. Resmî katalogda şu anda 0.3.4
+bulunuyor. 0.4.0 ZIP'i PCM'de **Dosyadan Kur** ile yüklenebilir.
+[Windows, Linux arayüz ve paket kontrolleri](https://github.com/MEY-26/pcb-heatmap/actions/runs/48247105475)
+ve Windows üzerinde KiCad 10.0.8 ile çalıştırılan 231 yerel test geçti.
 
 ## İlk açık yayın
 
