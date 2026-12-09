@@ -3,7 +3,8 @@
 Paket kimliği: `com.github.mey-26.pcb-heatmap`.
 Kaynak depo: [MEY-26/pcb-heatmap](https://github.com/MEY-26/pcb-heatmap).
 Yazar: Mehmet Emin Yaman — [MEY-26](https://github.com/MEY-26).
-Lisans: MIT. Hedef: Windows / KiCad 10.0, `runtime: swig`, test durumu.
+Lisans: MIT. Yayımlanan 0.3.4 paketi Windows ve KiCad 10.0 içindir.
+0.4.0 geliştirme paketi Windows ve Linux için `runtime: swig` kullanır.
 
 ## İlk açık yayın
 
@@ -33,8 +34,8 @@ paket/ikon doğrulayıcıları ve v1/v2 metadata şemaları geçti.
 ## Paket ve değişmez yayın dosyaları
 
 Depo kökünde `python build_pcm.py` çalıştır. Paket metadatası çalışma zamanı
-`0.3.4` sürümüyle aynı olmalı; bu paket kimliğini, yalnız sınanan Windows
-platformunu ve `runtime: swig` değerini bildirmelidir.
+sürümüyle aynı olmalı ve bu paket kimliğini, sınanan platformları ve
+`runtime: swig` değerini bildirmelidir.
 
 ZIP metadatası indirme alanlarını içermez. Resmî başvuru metadatası açık sürüm
 URL'sini, SHA-256'yı, indirme ve açılmış kurulum boyutunu içerir. Başvurmadan

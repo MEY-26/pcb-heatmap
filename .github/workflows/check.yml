@@ -61,3 +61,17 @@ jobs:
       - name: Native integration verification scope
         run: |
           Write-Output 'Hosted CI does not include KiCad pcbnew. Native geometry/worker checks run separately with KiCad 10 bundled Python; they are not reported as passing here.'
+
+  linux-ui:
+    name: Linux UI
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install GTK test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-wxgtk4.0 python3-numpy python3-pil xvfb xauth
+      - name: Test the GUI under GTK
+        env:
+          GSETTINGS_BACKEND: memory
+        run: xvfb-run -a /usr/bin/python3 ci/run_tests.py gui -v
