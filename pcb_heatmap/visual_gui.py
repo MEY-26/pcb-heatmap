@@ -902,8 +902,9 @@ class VisualFrame(MainFrame):
 
         for key, tooltip_key in (('limit_hint', 'hint_limits'), ('scope', None)):
             note = self.label(page, key)
+            note._heatmap_model_note = True
             note.SetForegroundColour(wx.Colour(self.palette.muted))
-            note.Wrap(self.FromDIP(290))
+            self._set_model_note(note, key)
             if tooltip_key:
                 note.SetToolTip(self.t(tooltip_key))
             sizer.Add(note, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM | wx.EXPAND, self.FromDIP(10))
@@ -914,6 +915,24 @@ class VisualFrame(MainFrame):
     # ------------------------------------------------------------------ #
     # model helpers
     # ------------------------------------------------------------------ #
+    def _set_model_note(self, label, key):
+        # Native StaticText.Wrap can fail to measure an unmapped Windows page.
+        # Measure with the control's font so a long translation cannot widen it.
+        width = self.FromDIP(270)
+        lines = []
+        line = ''
+        for word in self.t(key).split():
+            candidate = f'{line} {word}' if line else word
+            if line and label.GetTextExtent(candidate)[0] > width:
+                lines.append(line)
+                line = word
+            else:
+                line = candidate
+        if line:
+            lines.append(line)
+        label.SetLabel('\n'.join(lines))
+        label.InvalidateBestSize()
+
     def rebuild_copper_rows(self):
         """One editable foil thickness per copper layer, defaulting to stackup."""
         if not hasattr(self, 'copper_host'):
@@ -966,8 +985,7 @@ class VisualFrame(MainFrame):
             self.setting_controls['cell_mm'].SetValue(cell)
             self.setting_controls['solver_tolerance'].SetValue(tolerance)
             self.sync_precision(tolerance)
-        self.preset_hint.SetLabel(self.t('hint_preset_' + key))
-        self.preset_hint.Wrap(self.FromDIP(290))
+        self._set_model_note(self.preset_hint, 'hint_preset_' + key)
         self.preset_hint.GetParent().Layout()
         self.invalidate_result()
 
@@ -986,8 +1004,7 @@ class VisualFrame(MainFrame):
                 key = name
                 break
         self.preset_choice.SetSelection(PRESET_ORDER.index(key))
-        self.preset_hint.SetLabel(self.t('hint_preset_' + key))
-        self.preset_hint.Wrap(self.FromDIP(290))
+        self._set_model_note(self.preset_hint, 'hint_preset_' + key)
 
     def sync_precision(self, tolerance=None):
         if not hasattr(self, 'precision_choice'):
@@ -1504,6 +1521,9 @@ class VisualFrame(MainFrame):
     def change_language(self, event=None):
         self.language = 'tr' if self.language_choice.GetSelection() == 1 else 'en'
         for control, key in self.bound_text:
+            if getattr(control, '_heatmap_model_note', False):
+                self._set_model_note(control, key)
+                continue
             control.SetLabel(self.t(key))
             if isinstance(control, wx.StaticText):
                 width = 150 if getattr(control, '_heatmap_setting_label', False) else 290
@@ -1810,7 +1830,7 @@ class VisualFrame(MainFrame):
             return
         if not result or self.result_dirty:
             self.result_summary.SetLabel(self.t('changed_case' if result else 'results_empty'))
-            self.result_detail.SetLabel('')
+            self.result_detail.ChangeValue('')
             self.solve_facts.SetLabel('')
             return
         summary = result.get('summaries', {}) or {}
@@ -1873,14 +1893,14 @@ class VisualFrame(MainFrame):
             facts.append(' \u00b7 '.join(f'{name} {float(value):.2f} s'
                                          for name, value in timings.items()))
         if diagnostics:
-            facts.append(f"{self.t('cells')}: {diagnostics.get('thermal_cells', '\u2014')}"
+            facts.append(f"{self.t('cells')}: {diagnostics.get('thermal_cells', '—')}"
                          f" \u00b7 {self.t('iterations')}: "
                          f"{len(diagnostics.get('iterations', []))}"
                          f" \u00b7 {self.t('preconditioner')}: "
-                         f"{diagnostics.get('preconditioner', '\u2014')}")
+                         f"{diagnostics.get('preconditioner', '—')}")
         compute = result.get('compute') or {}
         if compute:
-            facts.append(f"{self.t('cpu_cores')}: {compute.get('cpu_count', '\u2014')}")
+            facts.append(f"{self.t('cpu_cores')}: {compute.get('cpu_count', '—')}")
         warnings = [str(value) for value in (result.get('warnings') or [])]
         warnings += [str(value) for value in (diagnostics.get('warnings') or [])
                      if str(value) not in warnings]
