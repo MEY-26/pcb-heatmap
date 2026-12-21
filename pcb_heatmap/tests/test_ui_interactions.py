@@ -219,3 +219,190 @@ class InteractionTests(unittest.TestCase):
         self.assertEqual(len(self.frame.run_history), 1)
         self.assertIn('41.50', self.frame.history_label.GetLabel())
         self.assertIn('12.5', self.frame.history_label.GetLabel())
+
+
+def render_fixture():
+    """A tiny board with one known pad so pan tracking can be measured."""
+    def rect(x0, y0, x1, y1):
+        return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+
+    return {
+        'bounds_mm': [0, 0, 100, 80],
+        'outline': [[rect(0, 0, 100, 80)]],
+        'holes': [], 'layers': [{'name': 'F.Cu'}],
+        'pads': [{'identifier': 'p', 'label': 'P', 'reference': 'P', 'number': '1',
+                  'net': 'N', 'x_mm': 50.2, 'y_mm': 40.2, 'layers': [0],
+                  'polygons_by_layer': {'0': [[rect(50.0, 40.0, 50.4, 40.4)]]}}],
+        'copper_by_layer': [[]], 'vias': [], 'footprints': [], 'drawings_by_layer': [],
+    }
+
+
+class RenderMotion:
+    def __init__(self, point):
+        self.point = point
+
+    def GetPosition(self):
+        return self.point
+
+    def ControlDown(self):
+        return False
+
+    def ShiftDown(self):
+        return False
+
+    def Skip(self):
+        pass
+
+
+class CanvasRenderTests(unittest.TestCase):
+    """Gesture preview and cache behaviour for the board canvas."""
+
+    WIDTH, HEIGHT = 1200, 800
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = wx.GetApp() or wx.App(False)
+
+    def setUp(self):
+        from pcb_heatmap.board_view import BoardCanvas
+        self.frame = wx.Frame(None)
+        self.canvas = BoardCanvas(self.frame)
+        self.canvas.SetSize((self.WIDTH, self.HEIGHT))
+        self.canvas.set_layout(render_fixture())
+
+    def tearDown(self):
+        self.frame.Destroy()
+
+    def render_into_bitmap(self):
+        bitmap = wx.Bitmap(self.WIDTH, self.HEIGHT, 32)
+        memory = wx.MemoryDC(bitmap)
+        memory.SetBackground(wx.Brush(wx.Colour('#15202d')))
+        memory.Clear()
+        self.canvas._render_frame(memory, self.WIDTH, self.HEIGHT)
+        memory.SelectObject(wx.NullBitmap)
+        return bitmap
+
+    def sharp_frame(self):
+        self.canvas._fast_view = False
+        self.canvas._cache_key = None
+        self.canvas._bitmap = None
+        return self.render_into_bitmap()
+
+    def pad_centroid(self, bitmap):
+        import numpy as np
+        image = bitmap.ConvertToImage()
+        rgb = np.frombuffer(bytes(image.GetData()), dtype=np.uint8).reshape(
+            self.HEIGHT, self.WIDTH, 3).astype(float)
+        ys, xs = np.nonzero(np.abs(rgb - np.array([0xb6, 0xc5, 0xad], float)).sum(axis=2) < 12)
+        self.assertTrue(len(xs), 'Fixture pad must be rendered')
+        return float(xs.mean()), float(ys.mean())
+
+    def pan_tracking(self, scale, offset, steps=8):
+        """Pan the view one pixel per step and return (p2p, max abs) x error."""
+        self.canvas.scale = scale
+        self.canvas.offset = list(offset)
+        self.sharp_frame()
+        self.canvas._fast_view = True
+        canvas = self.canvas
+        canvas.offset = [offset[0] - 300, offset[1]] if getattr(self, '_far', False) else list(offset)
+        bitmap = wx.Bitmap(self.WIDTH, self.HEIGHT, 32)
+        memory = wx.MemoryDC(bitmap)
+        errors = []
+        for step in range(steps):
+            if step:
+                canvas.offset[0] -= 1
+            memory.SetBackground(wx.Brush(wx.Colour('#15202d')))
+            memory.Clear()
+            self.assertTrue(canvas._paint_fast(memory, self.WIDTH, self.HEIGHT))
+            memory.SelectObject(wx.NullBitmap)
+            cx, _ = self.pad_centroid(bitmap)
+            memory.SelectObject(bitmap)
+            ix, _ = canvas.world_to_screen(50.2, 40.2)
+            errors.append(cx - ix)
+        memory.SelectObject(wx.NullBitmap)
+        return max(errors) - min(errors), max(abs(error) for error in errors)
+
+    def test_short_pan_reuses_crisp_base_and_tracks_pointer(self):
+        self.canvas.fit_board()
+        scale = self.canvas.scale * 16
+        offset = [600 - 50.2 * scale, 400 - 40.2 * scale]
+        self._far = False
+        p2p, worst = self.pan_tracking(scale, offset)
+        self.assertLessEqual(p2p, 1.0, 'A short pan must move in exact one-pixel steps')
+        self.assertLessEqual(worst, 1.5)
+        self.assertIsNotNone(self.canvas._base_source(self.WIDTH, self.HEIGHT, render=False),
+                             'A pan within the overscan margin must reuse the vector base')
+
+    def test_world_preview_tracks_pointer_when_zoomed_in(self):
+        self.canvas.fit_board()
+        scale = self.canvas.scale * 16
+        offset = [600 - 50.2 * scale, 400 - 40.2 * scale]
+        self._far = True
+        self.canvas._bitmap = None
+        p2p, worst = self.pan_tracking(scale, offset)
+        self.assertLessEqual(p2p, 1.0,
+                             'Upscaled preview must not jump by whole source pixels')
+        self.assertLessEqual(worst, 1.5)
+
+    def test_pan_settles_only_after_release(self):
+        canvas = self.canvas
+        canvas._drag = (400, 400)
+        canvas._pan_origin = (400, 400)
+        canvas._pan_moved = False
+        canvas._motion(RenderMotion((410, 405)))
+        self.assertTrue(canvas._fast_view)
+        self.assertFalse(canvas._full_render_timer.IsRunning(),
+                         'Pausing while the pan button is held must not render vectors')
+        canvas._pan_end(RenderMotion((0, 0)))
+        self.assertTrue(canvas._full_render_timer.IsRunning(),
+                        'Releasing the pan button must schedule the sharp frame')
+        canvas._finish_fast_view()
+        self.assertFalse(canvas._fast_view)
+        self.assertFalse(canvas._full_render_timer.IsRunning())
+
+    def test_sharp_frame_reuses_base_cache_within_overscan(self):
+        canvas = self.canvas
+        canvas.fit_board()
+        self.sharp_frame()
+        base = canvas._bitmap
+        self.assertIsNotNone(base)
+        # A 40 px pan is inside the overscan margin: the sharp frame reuses the
+        # cached vector base instead of re-rendering 1.3k copper paths.
+        canvas.offset[0] -= 40
+        canvas._finish_fast_view()
+        self.render_into_bitmap()
+        self.assertIs(canvas._bitmap, base)
+        # A pan beyond the margin re-renders the cache at the new view.
+        canvas.offset[0] -= 400
+        self.render_into_bitmap()
+        self.assertIsNot(canvas._bitmap, base)
+
+    def test_same_layer_refresh_keeps_preview_bitmaps(self):
+        canvas = self.canvas
+        canvas.fit_board()
+        world = canvas._ensure_world_bitmap()
+        self.render_into_bitmap()
+        base, key = canvas._bitmap, canvas._cache_key
+        self.assertEqual(canvas.layer, -1)
+        canvas.set_layer(-1)  # what the opacity slider triggers on every tick
+        self.assertIs(canvas._ensure_world_bitmap(), world,
+                      'Re-selecting the same layer must not rebuild the preview bitmap')
+        self.assertIs(canvas._bitmap, base)
+        self.assertEqual(canvas._cache_key, key)
+        canvas.set_layer(0)
+        self.assertIsNone(canvas._world_bitmap)
+        self.assertIsNone(canvas._cache_key)
+
+    def test_top_only_visibility_keeps_base_cache(self):
+        canvas = self.canvas
+        canvas.fit_board()
+        self.render_into_bitmap()
+        base, key = canvas._bitmap, canvas._cache_key
+        world = canvas._ensure_world_bitmap()
+        canvas.set_visibility(markers=False, references=False, pad_numbers=False)
+        self.assertIs(canvas._ensure_world_bitmap(), world)
+        self.assertIs(canvas._bitmap, base)
+        self.assertEqual(canvas._cache_key, key)
+        canvas.set_visibility(zones=False)
+        self.assertIsNone(canvas._world_bitmap)
+        self.assertIsNone(canvas._cache_key)

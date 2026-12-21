@@ -18,6 +18,23 @@ from . import colormap
 #: gesture preview only; the sharp frame is always drawn from vectors.
 WORLD_BITMAP_LIMIT = 6144
 
+#: Extra screen pixels rendered around the viewport in the cached sharp vector
+#: base. Panning within this margin shifts that crisp bitmap by whole pixels,
+#: so the board tracks the pointer exactly without re-rendering vectors.
+VIEW_CACHE_MARGIN = 128
+
+#: Above this many screen pixels per whole-board-bitmap pixel the preview is
+#: upscaled, so an integer source rectangle would visibly wobble (by up to one
+#: source pixel per axis).  In that range the visible part is copied with
+#: `GetSubBitmap` and placed at fractional coordinates instead.
+SUBPIXEL_MIN_RATIO = 1.0
+
+#: Delay before the sharp frame replaces the preview.  Releasing the pan
+#: button is a definitive gesture end, so it settles sooner than the wheel,
+#: whose rapid ticks are coalesced.
+PAN_SETTLE_MS = 80
+ZOOM_SETTLE_MS = 140
+
 BACKGROUND = '#15202d'
 BOARD = '#253c3c'
 OUTLINE = '#a5b9c5'
@@ -109,6 +126,17 @@ def _near_box(x, y, box, margin=0.):
     return box[0] - margin <= x <= box[2] + margin and box[1] - margin <= y <= box[3] + margin
 
 
+def _ring_bbox(ring):
+    xs = [point[0] for point in ring]
+    ys = [point[1] for point in ring]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _box_in_clip(box, clip):
+    """True when a world-space bounding box touches the visible world rect."""
+    return not (box[2] < clip[0] or box[0] > clip[2] or box[3] < clip[1] or box[1] > clip[3])
+
+
 def _pen(color, width=1):
     # wx.Pen accepts integer logical-pixel widths on bundled wxPython.
     return wx.Pen(color, max(1, round(width)))
@@ -153,6 +181,7 @@ class BoardCanvas(wx.Panel):
         self._copper = []
         self._bitmap = None
         self._cache_key = None
+        self._drawing_cache = None
         self._revision = 0
         self._drag = None
         self._tooltip_text = ''
@@ -190,6 +219,7 @@ class BoardCanvas(wx.Panel):
     def set_layout(self, layout):
         self._invalidate_world()
         self.layout = layout
+        self._drawing_cache = None
         self.preferred_net = ''
         if layout is None:
             self._pad_by_id = {}
@@ -220,11 +250,15 @@ class BoardCanvas(wx.Panel):
         self.fit_board()
         # Render the whole-board bitmap after the layout settles, so the first
         # drag does not pay for it.
-        wx.CallAfter(self._prebuild_world_bitmap)
+        self._schedule_world_prebuild()
 
     def set_layer(self, index):
-        self.layer = int(index)
-        self._invalidate_world()
+        index = int(index)
+        if index != self.layer:
+            self.layer = index
+            self._invalidate_world()
+            self._cache_key = None
+            self._schedule_world_prebuild()
         self.Refresh(False)
 
     def set_mode(self, mode):
@@ -268,10 +302,19 @@ class BoardCanvas(wx.Panel):
         unknown = set(flags) - set(allowed)
         if unknown:
             raise ValueError('Unknown PCB visibility option: ' + ', '.join(sorted(unknown)))
+        base_changed = False
         for key, value in flags.items():
-            setattr(self, 'show_' + key, bool(value))
-        self._invalidate_world()
-        self._cache_key = None
+            value = bool(value)
+            if getattr(self, 'show_' + key) != value:
+                setattr(self, 'show_' + key, value)
+                # Overlays, references, pad numbers and markers are drawn on
+                # top of the cached base; only base layers invalidate it.
+                if key in ('zones', 'tracks', 'vias', 'drawings'):
+                    base_changed = True
+        if base_changed:
+            self._invalidate_world()
+            self._cache_key = None
+            self._schedule_world_prebuild()
         self.Refresh(False)
 
     def get_visibility(self):
@@ -364,7 +407,7 @@ class BoardCanvas(wx.Panel):
             self.scale = scale
             self.offset = [-xmin * scale, -ymin * scale]
             gc.SetAntialiasMode(wx.ANTIALIAS_DEFAULT)
-            self._draw_base(gc)
+            self._draw_base(gc, clip=(xmin, ymin, xmax, ymax))
         finally:
             self.scale, self.offset = saved_scale, saved_offset
             del gc
@@ -387,18 +430,104 @@ class BoardCanvas(wx.Panel):
         self._world_bitmap = None
         self._world_key = None
 
-    def _begin_fast_view(self):
-        # Panning and zooming transform the whole-board bitmap; rebuilding 1.3k
+    def _schedule_world_prebuild(self):
+        wx.CallAfter(self._prebuild_world_bitmap)
+
+    def _view_clip(self, w, h, margin_px=8):
+        """World rectangle that can affect a w x h viewport, including strokes."""
+        pad = margin_px / max(self.scale, 1e-9)
+        return ((0 - self.offset[0]) / self.scale - pad,
+                (0 - self.offset[1]) / self.scale - pad,
+                (w - self.offset[0]) / self.scale + pad,
+                (h - self.offset[1]) / self.scale + pad)
+
+    def _base_key(self, w, h):
+        return (self._revision, self.layer, bool(self._overlay), bool(self.show_zones),
+                bool(self.show_tracks), bool(self.show_vias), bool(self.show_drawings),
+                int(w), int(h), self.scale)
+
+    def _render_base_cache(self, w, h):
+        """Render the sharp vector base around the current viewport.
+
+        The cache covers the viewport plus VIEW_CACHE_MARGIN pixels on every
+        side.  Panning within that margin reuses the vector-crisp bitmap by
+        shifting whole pixels, which removes both re-render stalls and the
+        sub-pixel wobble of transforming the lower-resolution preview.
+        """
+        margin = VIEW_CACHE_MARGIN
+        width, height = int(w) + 2 * margin, int(h) + 2 * margin
+        bitmap = wx.Bitmap(width, height, 32)
+        memory = wx.MemoryDC(bitmap)
+        memory.SetBackground(wx.Brush(BACKGROUND))
+        memory.Clear()
+        gc = wx.GraphicsContext.Create(memory)
+        saved = self.offset
+        anchor_x, anchor_y = saved[0], saved[1]
+        try:
+            if gc is not None:
+                gc.SetAntialiasMode(wx.ANTIALIAS_DEFAULT)
+                self.offset = [anchor_x + margin, anchor_y + margin]
+                clip = ((-self.offset[0]) / self.scale, (-self.offset[1]) / self.scale,
+                        (width - self.offset[0]) / self.scale,
+                        (height - self.offset[1]) / self.scale)
+                self._draw_base(gc, clip=clip)
+        finally:
+            self.offset = saved
+            if gc is not None:
+                del gc
+            memory.SelectObject(wx.NullBitmap)
+        self._bitmap = bitmap
+        self._bitmap_view = (self.scale, anchor_x, anchor_y, int(w), int(h))
+        self._cache_key = self._base_key(w, h)
+
+    def _base_source(self, w, h, render=True):
+        """Return (bitmap, source_x, source_y) for the cached sharp base.
+
+        With render=False this only reports whether the existing cache already
+        covers the current view, so the gesture path never renders vectors.
+        """
+        if not self.layout:
+            return None
+        if self._bitmap is None or self._bitmap_view is None or \
+                self._cache_key != self._base_key(w, h):
+            if not render:
+                return None
+            self._render_base_cache(w, h)
+        old_scale, anchor_x, anchor_y, _, _ = self._bitmap_view
+        dx = self.offset[0] - anchor_x
+        dy = self.offset[1] - anchor_y
+        if old_scale != self.scale or abs(dx - round(dx)) > 1e-6 or abs(dy - round(dy)) > 1e-6:
+            if not render:
+                return None
+            self._render_base_cache(w, h)
+            dx = dy = 0.
+        dx, dy = int(round(dx)), int(round(dy))
+        source_x = VIEW_CACHE_MARGIN - dx
+        source_y = VIEW_CACHE_MARGIN - dy
+        cache_w, cache_h = self._bitmap.GetSize()
+        if source_x < 0 or source_y < 0 or source_x + w > cache_w or source_y + h > cache_h:
+            if not render:
+                return None
+            self._render_base_cache(w, h)
+            source_x = source_y = VIEW_CACHE_MARGIN
+        return self._bitmap, source_x, source_y
+
+    def _begin_fast_view(self, settle=True):
+        # Panning and zooming transform the cached bitmaps; rebuilding 1.3k
         # copper paths per mouse event cost ~300 ms on a dense board.
         if not self.layout:
             return
         self._fast_view = True
-        self._full_render_timer.StartOnce(140)
+        if settle:
+            self._full_render_timer.StartOnce(ZOOM_SETTLE_MS)
+        else:
+            # A held pan button is not a finished gesture: pausing mid-drag must
+            # never trigger a vector re-render (and a ~300 ms input stall).
+            self._full_render_timer.Stop()
 
     def _finish_fast_view(self, event=None):
         self._full_render_timer.Stop()
         self._fast_view = False
-        self._cache_key = None
         self.Refresh(False)
 
     def zoom_at(self, screen_x, screen_y, multiplier):
@@ -430,7 +559,8 @@ class BoardCanvas(wx.Panel):
             # Pad fills differ under a map, so the board bitmap is rebuilt once
             # when a result first appears (not on every opacity change).
             self._invalidate_world()
-            wx.CallAfter(self._prebuild_world_bitmap)
+            self._cache_key = None
+            self._schedule_world_prebuild()
 
     def _rebuild_overlay(self):
         info = self._overlay
@@ -462,6 +592,8 @@ class BoardCanvas(wx.Panel):
         self.SetOwnForegroundColour(TEXT)
         self._cache_key = None
         self._bitmap = None
+        self._bitmap_view = None
+        self._schedule_world_prebuild()
         if self._overlay:
             self._rebuild_overlay()
         self.Refresh(False)
@@ -471,6 +603,8 @@ class BoardCanvas(wx.Panel):
             self._overlay = None
             self._overlay_bitmap = None
             self._invalidate_world()
+            self._cache_key = None
+            self._schedule_world_prebuild()
         self.Refresh(False)
 
     def clear(self):
@@ -651,6 +785,9 @@ class BoardCanvas(wx.Panel):
         if self.HasCapture():
             self.ReleaseMouse()
         self.SetCursor(wx.Cursor(wx.CURSOR_ARROW if self.mode == 'select' else wx.CURSOR_CROSS))
+        if self._fast_view:
+            # Releasing the button ends the gesture; settle to the sharp frame.
+            self._full_render_timer.StartOnce(PAN_SETTLE_MS)
         if not moved and self.on_context is not None:
             # A right click without dragging opens the pad actions; dragging
             # still pans, so the canvas keeps its existing gesture set.
@@ -658,6 +795,8 @@ class BoardCanvas(wx.Panel):
 
     def _capture_lost(self, event):
         self._drag = None
+        if self._fast_view:
+            self._full_render_timer.StartOnce(PAN_SETTLE_MS)
 
     def _release(self, event):
         if not self._marquee:
@@ -698,7 +837,7 @@ class BoardCanvas(wx.Panel):
             self.offset[0] += sx - self._drag[0]
             self.offset[1] += sy - self._drag[1]
             self._drag = (sx, sy)
-            self._begin_fast_view()
+            self._begin_fast_view(settle=False)
             self.Refresh(False)
             return
         x, y = self.screen_to_world(sx, sy)
@@ -774,11 +913,96 @@ class BoardCanvas(wx.Panel):
             if stroke:
                 gc.StrokePath(path)
 
-    def _draw_base(self, gc):
+    def _scaled_pen(self, gc, color, width):
+        """Pen whose rendered width matches `_pen` on screen at any zoom."""
+        pixels = max(1, round(width))
+        return gc.CreatePen(wx.GraphicsPenInfo(wx.Colour(color)).Width(pixels / max(self.scale, 1e-9)))
+
+    def _fill_polygons(self, gc, polygons, stroke=False):
+        """Fill world-space polygons with the active brush and (optionally) pen.
+
+        Single-ring polygons use one native DrawLines call, which fills and
+        strokes in one pass.  Polygons with holes keep a path so even/odd holes
+        and union semantics stay identical to `_draw_polygons`; overlapping
+        PTH copies on several layers are still drawn per polygon and never
+        cancel each other in all-layer view.
+        """
+        for polygon in polygons or []:
+            rings = _contours(polygon)
+            if len(rings) == 1 and len(rings[0]) >= 3:
+                gc.DrawLines(rings[0], wx.ODDEVEN_RULE)
+            else:
+                path = gc.CreatePath()
+                for ring in rings:
+                    if len(ring) < 3:
+                        continue
+                    path.MoveToPoint(ring[0][0], ring[0][1])
+                    for point in ring[1:]:
+                        path.AddLineToPoint(point[0], point[1])
+                    path.CloseSubpath()
+                gc.FillPath(path, wx.ODDEVEN_RULE)
+                if stroke:
+                    gc.StrokePath(path)
+
+    def _drawing_by_layer(self):
+        """Stroke rings grouped by layer, with bounding boxes, cached per layout."""
+        cached = self._drawing_cache
+        if cached is not None and cached[0] == self._revision:
+            return cached[1]
+        drawings = (self.layout or {}).get('drawings_by_layer', {})
+        if isinstance(drawings, dict):
+            sequences = []
+            for key, shapes in drawings.items():
+                try:
+                    layer = int(key)
+                except (TypeError, ValueError):
+                    continue
+                sequences.append((layer, shapes))
+        else:
+            sequences = list(enumerate(drawings or []))
+        layers = {}
+        for layer, shapes in sequences:
+            if not shapes:
+                continue
+            items = shapes if isinstance(shapes[0], dict) else [{'polygons': shapes}]
+            entries = []
+            for item in items:
+                for polygon in item.get('polygons', []):
+                    for ring in _contours(polygon):
+                        if len(ring) >= 3:
+                            entries.append((_ring_bbox(ring), ring))
+            if entries:
+                layers[layer] = entries
+        self._drawing_cache = (self._revision, layers)
+        return layers
+
+    def _draw_base(self, gc, clip=None):
+        """Draw the static board layer.
+
+        Geometry is built in world millimetres and transformed once by the
+        graphics context, so no Python transform runs per vertex and each
+        polygon costs one native call.  `clip` is an optional world rectangle:
+        objects outside it are skipped, which makes zoomed-in sharp frames much
+        cheaper while the whole-board render passes its full bounds.
+        """
         if not self.layout:
             return
-        self._draw_polygons(gc, self.layout.get('outline', []), wx.Colour(BOARD), wx.Colour(OUTLINE), 1.2)
+        gc.PushState()
+        try:
+            gc.Translate(self.offset[0], self.offset[1])
+            gc.Scale(self.scale, self.scale)
+            self._draw_base_world(gc, clip)
+        finally:
+            gc.PopState()
+
+    def _draw_base_world(self, gc, clip):
+        outline = self.layout.get('outline', [])
+        if clip is None or _box_in_clip(_bbox(outline), clip):
+            gc.SetBrush(wx.Brush(wx.Colour(BOARD)))
+            gc.SetPen(self._scaled_pen(gc, OUTLINE, 1.2))
+            self._fill_polygons(gc, outline, stroke=True)
         visible = self._visible_layers()
+        visible_set = set(visible)
         for kind in ('zone', 'track'):
             if kind == 'zone' and not self.show_zones or kind == 'track' and not self.show_tracks:
                 continue
@@ -789,41 +1013,56 @@ class BoardCanvas(wx.Panel):
                 # on copper outside the active result mask.
                 c = wx.Colour('#687680' if self._overlay else LAYER_COLORS[layer % len(LAYER_COLORS)])
                 c.Set(c.Red(), c.Green(), c.Blue(), (85 if self.layer < 0 else 130) if kind == 'zone' else 230)
+                gc.SetBrush(wx.Brush(c))
+                gc.SetPen(wx.TRANSPARENT_PEN)
                 for item, box in self._copper[layer]:
                     if (item.get('kind', 'track') in ('zone', 'zone_outline')) != (kind == 'zone'):
                         continue
-                    self._draw_polygons(gc, item.get('polygons', []), c)
-        for pad in self._pad_by_id.values():
+                    if clip is not None and not _box_in_clip(box, clip):
+                        continue
+                    self._fill_polygons(gc, item.get('polygons', []))
+        gc.SetBrush(wx.Brush(wx.Colour('#89969c' if self._overlay else '#b6c5ad')))
+        gc.SetPen(self._scaled_pen(gc, '#bec8cd' if self._overlay else '#e2dab0', .4))
+        for pid, pad in self._pad_by_id.items():
+            if clip is not None and not _box_in_clip(self._pad_boxes.get(pid, (0, 0, 0, 0)), clip):
+                continue
             shapes = self._pad_shapes(pad)
             if shapes:
-                self._draw_polygons(gc, shapes, wx.Colour('#89969c' if self._overlay else '#b6c5ad'),
-                                    wx.Colour('#bec8cd' if self._overlay else '#e2dab0'), .4)
-        drawings = self.layout.get('drawings_by_layer', {}) if self.show_drawings else {}
-        for layer in visible:
-            shapes = drawings.get(str(layer), drawings.get(layer, [])) if isinstance(drawings, dict) else (drawings[layer] if layer < len(drawings) else [])
-            if shapes:
-                if isinstance(shapes[0], dict):
-                    for item in shapes:
-                        self._draw_polygons(gc, item.get('polygons', []), None, wx.Colour('#b5c6d0'), .8)
-                else:
-                    self._draw_polygons(gc, shapes, None, wx.Colour('#b5c6d0'), .8)
+                self._fill_polygons(gc, shapes, stroke=True)
+        if self.show_drawings:
+            gc.SetBrush(wx.TRANSPARENT_BRUSH)
+            gc.SetPen(self._scaled_pen(gc, '#b5c6d0', .8))
+            by_layer = self._drawing_by_layer()
+            for layer in visible:
+                for box, ring in by_layer.get(layer, ()):
+                    if clip is not None and not _box_in_clip(box, clip):
+                        continue
+                    gc.StrokeLines(ring + ring[:1])
         # Vias are kept as real holes above copper rather than painted as solid
         # discs, retaining visible annuli on every connected layer.
-        for via in self.layout.get('vias', []) if self.show_vias else []:
-            if not any(int(layer) in visible for layer in via.get('layers', [])):
-                continue
-            x, y = self.world_to_screen(via['x_mm'], via['y_mm'])
-            diameter = max(1., via.get('diameter_mm', 0) * self.scale)
-            drill = max(.6, via.get('drill_mm', 0) * self.scale)
-            gc.SetPen(_pen('#d0d6bc', .6))
-            gc.SetBrush(wx.Brush('#89969c' if self._overlay else '#8cae96'))
-            gc.DrawEllipse(x - diameter / 2, y - diameter / 2, diameter, diameter)
-            gc.SetPen(wx.TRANSPARENT_PEN)
-            gc.SetBrush(wx.Brush(BACKGROUND))
-            gc.DrawEllipse(x - drill / 2, y - drill / 2, drill, drill)
-        self._draw_polygons(gc, self.layout.get('holes', []), wx.Colour(BACKGROUND))
+        via_brush = wx.Colour('#89969c' if self._overlay else '#8cae96')
+        if self.show_vias:
+            for via in self.layout.get('vias', []):
+                if not any(int(layer) in visible_set for layer in via.get('layers', [])):
+                    continue
+                x_mm, y_mm = via['x_mm'], via['y_mm']
+                diameter = max(1. / self.scale, via.get('diameter_mm', 0))
+                drill = max(.6 / self.scale, via.get('drill_mm', 0))
+                if clip is not None and (
+                        x_mm + diameter / 2 < clip[0] or x_mm - diameter / 2 > clip[2] or
+                        y_mm + diameter / 2 < clip[1] or y_mm - diameter / 2 > clip[3]):
+                    continue
+                gc.SetPen(self._scaled_pen(gc, '#d0d6bc', .6))
+                gc.SetBrush(wx.Brush(via_brush))
+                gc.DrawEllipse(x_mm - diameter / 2, y_mm - diameter / 2, diameter, diameter)
+                gc.SetPen(wx.TRANSPARENT_PEN)
+                gc.SetBrush(wx.Brush(BACKGROUND))
+                gc.DrawEllipse(x_mm - drill / 2, y_mm - drill / 2, drill, drill)
+        gc.SetPen(wx.TRANSPARENT_PEN)
+        gc.SetBrush(wx.Brush(wx.Colour(BACKGROUND)))
+        self._fill_polygons(gc, self.layout.get('holes', []))
 
-    def _draw_top(self, gc):
+    def _draw_top(self, gc, clip=None):
         if not self.layout:
             return
         # Outlines and pad outlines stay visible above numerical results.
@@ -833,12 +1072,19 @@ class BoardCanvas(wx.Panel):
         for via in self.layout.get('vias', []) if self.show_vias else []:
             if not any(int(layer) in visible for layer in via.get('layers', [])):
                 continue
+            if clip is not None:
+                radius = max(1., via.get('diameter_mm', 0) * self.scale) / self.scale
+                if not (clip[0] - radius <= via['x_mm'] <= clip[2] + radius and
+                        clip[1] - radius <= via['y_mm'] <= clip[3] + radius):
+                    continue
             x, y = self.world_to_screen(via['x_mm'], via['y_mm'])
             drill = max(.6, via.get('drill_mm', 0) * self.scale)
             gc.SetBrush(wx.Brush(BACKGROUND))
             gc.SetPen(_pen(VIA, .6))
             gc.DrawEllipse(x - drill / 2, y - drill / 2, drill, drill)
         for pid, pad in self._pad_by_id.items():
+            if clip is not None and not _box_in_clip(self._pad_boxes.get(pid, (0, 0, 0, 0)), clip):
+                continue
             role_colour = self._pad_roles.get(pid) if self.show_markers else None
             if role_colour:
                 tint = wx.Colour(role_colour)
@@ -863,6 +1109,13 @@ class BoardCanvas(wx.Panel):
             for fp in self.layout.get('footprints', []):
                 if self.layer in (0, len(self.layout.get('layers', [])) - 1) and fp.get('layer_index', 0) != self.layer:
                     continue
+                if clip is not None:
+                    box = fp.get('box_mm')
+                    if box and len(box) == 4:
+                        if not _box_in_clip(box, clip):
+                            continue
+                    elif not _near_box(fp.get('x_mm', 0), fp.get('y_mm', 0), clip, 1.):
+                        continue
                 x, y = self.world_to_screen(fp.get('x_mm', 0), fp.get('y_mm', 0))
                 gc.DrawText(fp.get('reference', ''), x + 3, y + 3)
         self._marker_hits = []
@@ -936,14 +1189,33 @@ class BoardCanvas(wx.Panel):
         gc.DrawText(f'{low:.4g}', x + 23, y + 128)
 
     def _paint_fast(self, dc, w, h):
-        """Draw the last view from the whole-board bitmap.
+        """Draw the current gesture frame from the cached bitmaps.
 
-        Only the visible source rectangle is blitted, so cost depends on the
-        canvas size rather than on the resolution of the board bitmap.  Returns
-        False when no preview is available and a full vector render is needed.
+        Short pans reuse the crisp vector base cache (exact whole-pixel
+        tracking).  Zooming and long pans transform the whole-board bitmap:
+        only the visible source rectangle is blitted, and once the preview is
+        upscaled the visible source is placed at fractional coordinates so the
+        board aligns with the mathematically transformed overlay instead of
+        jumping by whole source pixels.  Returns False when no preview is
+        available and a full vector render is needed.
         """
         if not self._fast_view:
             return False
+        if self.layout:
+            source = self._base_source(w, h, render=False)
+            if source is not None:
+                base, source_x, source_y = source
+                memory = wx.MemoryDC(base)
+                try:
+                    dc.Blit(0, 0, w, h, memory, source_x, source_y)
+                finally:
+                    memory.SelectObject(wx.NullBitmap)
+                gc = wx.GraphicsContext.Create(dc)
+                if not gc:
+                    return True
+                self._paint_fast_overlay(gc, w)
+                del gc
+                return True
         world = self._ensure_world_bitmap()
         gc = None
         if world is not None and self._world_view is not None:
@@ -956,31 +1228,66 @@ class BoardCanvas(wx.Panel):
             ix0, ix1 = max(left, xmin), min(right, xmax)
             iy0, iy1 = max(top, ymin), min(bottom, ymax)
             if ix1 > ix0 and iy1 > iy0:
-                source = wx.MemoryDC(world)
-                try:
-                    dc.StretchBlit(
-                        int(ix0 * self.scale + self.offset[0]),
-                        int(iy0 * self.scale + self.offset[1]),
-                        max(1, int((ix1 - ix0) * self.scale)),
-                        max(1, int((iy1 - iy0) * self.scale)),
-                        source,
-                        int((ix0 - xmin) * world_scale), int((iy0 - ymin) * world_scale),
-                        max(1, int((ix1 - ix0) * world_scale)),
-                        max(1, int((iy1 - iy0) * world_scale)))
-                finally:
-                    source.SelectObject(wx.NullBitmap)
+                if self.scale / world_scale >= SUBPIXEL_MIN_RATIO:
+                    # Upscaled preview: put the visible source rectangle at its
+                    # exact fractional screen position.  An integer source
+                    # origin with a fractional destination removes the
+                    # one-source-pixel panning wobble at high zoom.
+                    source_x = max(0, int(math.floor((ix0 - xmin) * world_scale)))
+                    source_y = max(0, int(math.floor((iy0 - ymin) * world_scale)))
+                    source_x1 = min(world.GetWidth(), int(math.ceil((ix1 - xmin) * world_scale)))
+                    source_y1 = min(world.GetHeight(), int(math.ceil((iy1 - ymin) * world_scale)))
+                    if source_x1 > source_x and source_y1 > source_y:
+                        gc = wx.GraphicsContext.Create(dc)
+                        if gc is None:
+                            return False
+                        gc.SetInterpolationQuality(wx.INTERPOLATION_DEFAULT)
+                        gc.DrawBitmap(
+                            world.GetSubBitmap(wx.Rect(source_x, source_y,
+                                                       source_x1 - source_x, source_y1 - source_y)),
+                            (xmin + source_x / world_scale) * self.scale + self.offset[0],
+                            (ymin + source_y / world_scale) * self.scale + self.offset[1],
+                            (source_x1 - source_x) * self.scale / world_scale,
+                            (source_y1 - source_y) * self.scale / world_scale)
+                else:
+                    source = wx.MemoryDC(world)
+                    try:
+                        dc.StretchBlit(
+                            int(ix0 * self.scale + self.offset[0]),
+                            int(iy0 * self.scale + self.offset[1]),
+                            max(1, int((ix1 - ix0) * self.scale)),
+                            max(1, int((iy1 - iy0) * self.scale)),
+                            source,
+                            int((ix0 - xmin) * world_scale), int((iy0 - ymin) * world_scale),
+                            max(1, int((ix1 - ix0) * world_scale)),
+                            max(1, int((iy1 - iy0) * world_scale)))
+                    finally:
+                        source.SelectObject(wx.NullBitmap)
         elif self._bitmap is not None and self._bitmap_view:
-            # Fallback for hosts where the board bitmap could not be built.
+            # Fallback for hosts where the board bitmap could not be built:
+            # transform the overscan base cache rendered for the last sharp frame.
             gc = wx.GraphicsContext.Create(dc)
+            if gc is None:
+                return False
             gc.SetInterpolationQuality(wx.INTERPOLATION_FAST)
-            old_scale, old_x, old_y, old_w, old_h = self._bitmap_view
+            old_scale, old_x, old_y, _, _ = self._bitmap_view
             ratio = self.scale / max(old_scale, 1e-9)
-            gc.DrawBitmap(self._bitmap, self.offset[0] - old_x * ratio,
-                          self.offset[1] - old_y * ratio, old_w * ratio, old_h * ratio)
+            gc.DrawBitmap(self._bitmap,
+                          self.offset[0] - (old_x + VIEW_CACHE_MARGIN) * ratio,
+                          self.offset[1] - (old_y + VIEW_CACHE_MARGIN) * ratio,
+                          self._bitmap.GetWidth() * ratio,
+                          self._bitmap.GetHeight() * ratio)
         else:
             return False
         if gc is None:
             gc = wx.GraphicsContext.Create(dc)
+            if gc is None:
+                return False
+        self._paint_fast_overlay(gc, w)
+        del gc
+        return True
+
+    def _paint_fast_overlay(self, gc, w):
         if self._overlay and self._overlay_bitmap:
             info = self._overlay
             rows, cols = info['values'].shape
@@ -990,49 +1297,51 @@ class BoardCanvas(wx.Panel):
                           cols * info['cell'] * self.scale,
                           rows * info['cell'] * self.scale)
         self._draw_legend(gc, w)
-        del gc
-        return True
 
     def _paint(self, event):
         dc = wx.AutoBufferedPaintDC(self)
         dc.SetBackground(wx.Brush(BACKGROUND))
         dc.Clear()
         w, h = self.GetClientSize()
+        self._render_frame(dc, w, h)
+
+    def _render_frame(self, dc, w, h):
+        """Paint the preview or the sharp frame into `dc`."""
         if w < 2 or h < 2:
             return
         if self.layout and self._paint_fast(dc, w, h):
             return
-        gc = wx.GraphicsContext.Create(dc)
-        if not gc:
-            return
         if not self.layout:
+            gc = wx.GraphicsContext.Create(dc)
+            if not gc:
+                return
             gc.SetFont(wx.Font(13, wx.FONTFAMILY_SWISS, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL), wx.Colour(MUTED))
             message = self._tr('Open a saved PCB to place sources and loads directly on the board.',
                                'Kaynak ve yükleri kart üzerinde yerleştirmek için kayıtlı PCB aç.')
             tw, th = gc.GetTextExtent(message)
             gc.DrawText(message, max(18, (w - tw) / 2), h / 2)
             return
-        key = (self._revision, self.layer, bool(self._overlay), w, h, self.scale, *self.offset)
-        if self._cache_key != key or self._bitmap is None:
-            bitmap = wx.Bitmap(w, h, 32)
-            memory = wx.MemoryDC(bitmap)
-            memory.SetBackground(wx.Brush(BACKGROUND))
-            memory.Clear()
-            base_gc = wx.GraphicsContext.Create(memory)
-            self._draw_base(base_gc)
-            del base_gc
-            memory.SelectObject(wx.NullBitmap)
-            self._bitmap = bitmap
-            self._cache_key = key
-            self._bitmap_view = (self.scale, self.offset[0], self.offset[1], w, h)
-        gc.DrawBitmap(self._bitmap, 0, 0, w, h)
+        clip = self._view_clip(w, h)
+        source = self._base_source(w, h)
+        if source is not None:
+            base, source_x, source_y = source
+            memory = wx.MemoryDC(base)
+            try:
+                dc.Blit(0, 0, w, h, memory, source_x, source_y)
+            finally:
+                memory.SelectObject(wx.NullBitmap)
+        gc = wx.GraphicsContext.Create(dc)
+        if not gc:
+            return
+        if source is None:
+            self._draw_base(gc, clip=clip)
         if self._overlay and self._overlay_bitmap:
             info = self._overlay
             x, y = self.world_to_screen(*info['origin'])
             rows, cols = info['values'].shape
             gc.SetInterpolationQuality(wx.INTERPOLATION_NONE)
             gc.DrawBitmap(self._overlay_bitmap, x, y, cols * info['cell'] * self.scale, rows * info['cell'] * self.scale)
-        self._draw_top(gc)
+        self._draw_top(gc, clip=clip)
         self._draw_marquee(gc)
         self._draw_legend(gc, w)
         gc.SetFont(wx.Font(9, wx.FONTFAMILY_SWISS, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL), wx.Colour(MUTED))

@@ -28,6 +28,22 @@ class UiStateTests(unittest.TestCase):
         self.path.write_text(json.dumps([1, 2, 3]), encoding='utf-8')
         self.assertEqual(ui_state.load_ui_state(self.path), ui_state.DEFAULTS)
 
+    def test_version_one_state_restores_markers_once(self):
+        self.path.write_text(json.dumps({
+            'version': 1, 'appearance': 'dark', 'section': 'results',
+            'splitter': 420, 'opacity': 70, 'ramp': 'viridis',
+            'markers': False, 'width': 1500, 'height': 950}), encoding='utf-8')
+        loaded = ui_state.load_ui_state(self.path)
+        self.assertTrue(loaded['markers'])
+        self.assertEqual(loaded['appearance'], 'dark')
+        self.assertEqual(loaded['splitter'], 420)
+        self.assertEqual(loaded['opacity'], 70)
+
+    def test_version_two_keeps_an_explicit_marker_choice(self):
+        self.assertTrue(ui_state.save_ui_state(dict(ui_state.DEFAULTS, markers=False),
+                                               self.path))
+        self.assertFalse(ui_state.load_ui_state(self.path)['markers'])
+
     def test_round_trip_keeps_valid_fields(self):
         state = dict(ui_state.DEFAULTS, appearance='dark', section='results',
                      splitter=420, opacity=80, ramp='viridis', width=1600, height=1000)

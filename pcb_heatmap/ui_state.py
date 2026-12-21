@@ -16,7 +16,7 @@ import tempfile
 from . import paths
 from .colormap import DEFAULT_RAMP, RAMPS
 
-UI_STATE_VERSION = 1
+UI_STATE_VERSION = 2
 
 APPEARANCES = ('auto', 'dark', 'light')
 SECTIONS = ('board', 'inputs', 'model', 'results', 'report')
@@ -81,7 +81,14 @@ def load_ui_state(path=None):
         document = json.loads(raw.decode('utf-8'))
         if not isinstance(document, dict):
             return dict(DEFAULTS)
-        if document.get('version') != UI_STATE_VERSION:
+        version = document.get('version')
+        if version == 1:
+            # 0.4.0 could persist the source/load marker toggle as off; make
+            # markers visible once on upgrade while keeping the other choices.
+            document = dict(document)
+            document['version'] = UI_STATE_VERSION
+            document['markers'] = True
+        elif version != UI_STATE_VERSION:
             return dict(DEFAULTS)
         return validate_ui_state(document)
     except (OSError, ValueError, UnicodeError, RecursionError):

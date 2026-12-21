@@ -90,6 +90,18 @@ def _find_block(text, key):
 def _read_stackup(path, board):
     native_ids = list(board.GetEnabledLayers().CuStack())
     names = [board.GetLayerName(i) for i in native_ids]
+    standard = []
+    for layer_id in native_ids:
+        try:
+            standard.append(board.GetStandardLayerName(layer_id))
+        except Exception:
+            standard.append(None)
+    lookup = {}
+    for index, (name, canonical) in enumerate(zip(names, standard)):
+        if name:
+            lookup[name] = index
+        if canonical:
+            lookup[canonical] = index
     try:
         nominal = board.GetDesignSettings().GetBoardThickness() / _IU
     except Exception:
@@ -101,15 +113,21 @@ def _read_stackup(path, board):
     z = 0.0
     warnings = []
     if stack:
+        copper_by_index = {}
+        order = []
         for item in stack[1:]:
             if not isinstance(item, list) or not item or item[0] != 'layer':
                 continue
             name = item[1]
-            if name in names:
+            if name in lookup:
+                index = lookup[name]
+                if index in copper_by_index:
+                    raise AnalysisError('Physical stackup repeats a copper layer.')
                 thickness = _number(item, 'thickness')
                 if thickness is None or thickness <= 0:
                     raise AnalysisError(f'Missing copper thickness in stackup: {name}.')
-                copper.append(Layer(name, thickness, z + thickness / 2))
+                copper_by_index[index] = Layer(names[index], thickness, z + thickness / 2)
+                order.append(index)
                 z += thickness
             elif str(name).lower().startswith('dielectric '):
                 # KiCad can store multiple dielectric sublayers within one item.
@@ -118,8 +136,9 @@ def _read_stackup(path, board):
                 if not thicknesses or any(t <= 0 for t in thicknesses):
                     raise AnalysisError(f'Missing dielectric thickness: {name}.')
                 z += sum(thicknesses)
-        if [x.name for x in copper] != names:
+        if order != list(range(len(native_ids))):
             raise AnalysisError('Physical stackup does not match the enabled copper-layer order.')
+        copper = [copper_by_index[index] for index in range(len(native_ids))]
         # Mask is excluded from the FR4/copper heat-conduction slab.
         if abs(z - nominal) > max(.05, nominal * .05):
             warnings.append(f'Copper/dielectric stackup is {z:.4g} mm; nominal board thickness '
@@ -279,13 +298,16 @@ def rasterize(board_path, net_names, cell_mm=.25, via_plating_um=25.0,
     hole_records = []
     track_min = float('inf')
 
-    def add(poly, k, net):
+    def add(poly, k, net, include_net=True):
         if poly.IsEmpty():
             return
         # Append cheaply, then one native union per layer. Repeated union of
         # thousands of overlapping tracks/vias is unnecessarily quadratic.
+        # Via annuli stay in the thermal copper set but are not treated as
+        # planar electrical islands; via barrel contacts are resolved against
+        # the planar copper they actually land on.
         all_polys[k].Append(poly)
-        if net in selected:
+        if include_net and net in selected:
             net_polys[net][k].Append(poly)
 
     for fp in board.GetFootprints():
@@ -346,7 +368,7 @@ def rasterize(board_path, net_names, cell_mm=.25, via_plating_um=25.0,
                     continue
                 # Per-layer annular diameter is respected (KiCad padstack).
                 poly = _circle(pos.x, pos.y, item.GetWidth(ids[k])/2, error)
-                add(poly, k, net)
+                add(poly, k, net, include_net=False)
                 pp[k] = poly
             vias.append(Via(pos.x/_IU, pos.y/_IU, drill/_IU, item.GetWidth(ids[start])/_IU,
                             start, end, net, via_plating_um, _uuid(item)))
@@ -467,11 +489,17 @@ def rasterize(board_path, net_names, cell_mm=.25, via_plating_um=25.0,
     for via, pp in zip(vias, via_polys):
         contacts = {}
         for k, original in pp.items():
-            contacts[k] = contact_cells(original,k,via.net if via.net in selected else None)
+            contacts[k] = contact_cells(original, k, via.net if via.net in selected else None)
+            if via.net in selected and not contacts[k]:
+                # An annulus over a layer with no planar copper of this net is a
+                # legitimate isolated via pad (e.g. through-vias crossing an
+                # unused inner layer).  Only fail when the annulus itself cannot
+                # be resolved by the mesh.
+                if not contact_cells(original, k, None):
+                    raise AnalysisError(
+                        f'Via {via.identifier}: annular copper does not resolve on its layer span. '
+                        'Choose a finer mesh.')
         via_cells.append(contacts)
-        if via.net in selected and any(not c for c in contacts.values()):
-            raise AnalysisError(f'Via {via.identifier}: annular copper does not resolve on its layer span. '
-                                'Choose a finer mesh.')
     tick('Geometry ready', 1.0)
     if hashlib.sha256(path.read_bytes()).hexdigest() != sha:
         raise AnalysisError('The PCB changed during extraction. Save and retry.')

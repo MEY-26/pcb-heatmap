@@ -141,6 +141,32 @@ class ExtractorTests(unittest.TestCase):
         b=np.array([[.16,0],[.25,0],[.25,1],[.16,1]])
         with self.assertRaisesRegex(AnalysisError,'disconnected'):
             _sample_polygons([[a],[b]],(0,0),.25,4,1,collision_check=True)
+    def test_via_field_on_unused_inner_layers_does_not_bridge_islands(self):
+        # A stitching-via field crossing inner layers with no planar copper of
+        # the same net must not be rejected as disconnected islands.
+        make_fixture(self.path, layers=4, via=False)
+        board = p.LoadBoard(str(self.path))
+        ids = list(board.GetEnabledLayers().CuStack())
+        for track in list(board.GetTracks()):
+            if track.GetLayer() != ids[0]:
+                board.Remove(track)
+        for x in (3.20, 3.45):
+            via = p.PCB_VIA(board)
+            via.SetPosition(p.VECTOR2I(round(x * 1e6), 3000000))
+            via.SetWidth(200000)
+            via.SetDrill(100000)
+            via.SetLayerPair(ids[0], ids[-1])
+            via.SetNet(board.FindNet('POWER'))
+            board.Add(via)
+        p.SaveBoard(str(self.path), board)
+        b = rasterize(self.path, ['POWER'], cell_mm=0.5)
+        self.assertEqual(len(b.vias), 2)
+        for contacts in b.metadata['via_cells']:
+            self.assertTrue(contacts[0])
+            self.assertFalse(contacts[1])
+            self.assertFalse(contacts[2])
+            self.assertFalse(contacts[3])
+
     def test_pad_barrel_contacts_do_not_fill_via_hole(self):
         make_fixture(self.path)
         b=rasterize(self.path,['POWER'],cell_mm=.1)

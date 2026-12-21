@@ -1311,19 +1311,8 @@ class VisualFrame(MainFrame):
         bar.SetBackgroundColour(palette.panel_alt)
         bar.SetMinSize((-1, self.FromDIP(58)))
         row = wx.BoxSizer(wx.HORIZONTAL)
-        self.run_button = widgets.PushButton(bar, self.t('run'), role='primary', glyph='play',
-                                             width=168,
-                                             size=(self.FromDIP(150), self.FromDIP(36)))
-        self.run_button.ApplyPalette(palette)
-        self.run_button.Bind(wx.EVT_BUTTON, self.analyze)
-        row.Add(self.run_button, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, self.FromDIP(12))
-        self.cancel_button = widgets.PushButton(bar, self.t('cancel'), width=92,
-                                                size=(self.FromDIP(92), self.FromDIP(36)))
-        self.cancel_button.ApplyPalette(palette)
-        self.cancel_button.Bind(wx.EVT_BUTTON, self.cancel)
-        row.Add(self.cancel_button, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, self.FromDIP(8))
         self.progress = wx.Gauge(bar, range=1000, size=(self.FromDIP(170), self.FromDIP(10)))
-        row.Add(self.progress, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, self.FromDIP(14))
+        row.Add(self.progress, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, self.FromDIP(12))
         self.message = wx.StaticText(bar, label=self.t('ready'), style=wx.ST_ELLIPSIZE_END)
         self.message.SetForegroundColour(wx.Colour(palette.muted))
         row.Add(self.message, 1, wx.ALIGN_CENTER_VERTICAL | wx.LEFT | wx.RIGHT, self.FromDIP(12))
@@ -1332,7 +1321,18 @@ class VisualFrame(MainFrame):
         self.folder_button.ApplyPalette(palette)
         self.folder_button.Bind(wx.EVT_BUTTON, self.open_results)
         self.folder_button.Disable()
-        row.Add(self.folder_button, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, self.FromDIP(12))
+        row.Add(self.folder_button, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, self.FromDIP(6))
+        self.cancel_button = widgets.PushButton(bar, self.t('cancel'), width=92,
+                                                size=(self.FromDIP(92), self.FromDIP(36)))
+        self.cancel_button.ApplyPalette(palette)
+        self.cancel_button.Bind(wx.EVT_BUTTON, self.cancel)
+        row.Add(self.cancel_button, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, self.FromDIP(6))
+        self.run_button = widgets.PushButton(bar, self.t('run'), role='primary', glyph='play',
+                                             width=168,
+                                             size=(self.FromDIP(150), self.FromDIP(36)))
+        self.run_button.ApplyPalette(palette)
+        self.run_button.Bind(wx.EVT_BUTTON, self.analyze)
+        row.Add(self.run_button, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, self.FromDIP(12))
         bar.SetSizer(row)
         return bar
 
@@ -2061,8 +2061,9 @@ class VisualFrame(MainFrame):
                 checkbox = LightCheckBox(dialog, label=self.t(key))
                 checkbox.SetValue(value)
                 checkbox.SetMinSize((self.FromDIP(316), self.FromDIP(28)))
-                checkbox.Bind(wx.EVT_CHECKBOX, lambda event, k=key, c=checkbox:
-                              self.canvas.set_visibility(**{k: c.GetValue()}))
+                checkbox.Bind(wx.EVT_CHECKBOX,
+                              lambda event, k=key, c=checkbox:
+                              self._visibility_changed(k, c.GetValue()))
                 sizer.Add(checkbox, 0, wx.LEFT | wx.RIGHT | wx.TOP | wx.EXPAND,
                           self.FromDIP(12))
             ok = LightButton(dialog, wx.ID_OK, self.t('ok'))
@@ -2073,6 +2074,15 @@ class VisualFrame(MainFrame):
             apply_light_palette(dialog)
             dialog.CentreOnParent()
             dialog.ShowModal()
+
+    def _visibility_changed(self, key, value):
+        self.canvas.set_visibility(**{key: value})
+        if key != 'markers':
+            return
+        self.ui_state['markers'] = bool(value)
+        self.markers_button.SetActive(bool(value))
+        self.markers_button.SetToolTip(self.t('hide_markers' if value else 'show_markers'))
+        self.save_ui_state()
 
     def refresh_source_nets(self, preferred=None):
         nets = list(dict.fromkeys(self.pad_by_id[i].get('net', '')
