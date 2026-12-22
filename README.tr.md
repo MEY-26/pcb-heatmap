@@ -1,4 +1,4 @@
-# PCB Heatmap 0.4.0
+# PCB Heatmap 0.4.1
 
 ![PCB Heatmap logosu](docs/icon-preview.png)
 
@@ -9,9 +9,12 @@
 yük ve komponent ısısını kayıtlı PCB görünümüne tıklayarak tanımla; renkli
 haritaları katman ve ağ bazında incele. İngilizce ve Türkçe arayüz bulunur.
 
-**0.4.0 arayüzü yeniler ve Linux desteği ekler.** Pencere, etkin KiCad PCB renk
-temasını ve masaüstü vurgu rengini izler; koyu ya da açık KiCad’in içine oturur.
-Windows ve Linux için KiCad 10.0 SWIG ActionPlugin’idir.
+**0.4.1, 0.4.0 arayüz yenilemesinin ve Linux desteğinin devamıdır.** Ekran
+önbellekli kaydırma ve yakınlaştırma ekler, yeniden adlandırılmış stackup
+katmanlarını ve via temaslarını düzeltir, yükseltmeden sonra işaretçileri görünür
+tutar. Pencere, etkin KiCad PCB renk temasını ve masaüstü vurgu rengini izler;
+koyu ya da açık KiCad’in içine oturur. Windows ve Linux için KiCad 10.0 SWIG
+ActionPlugin’idir.
 
 Bu bir karşılaştırma ve sıcak nokta araştırma prototipidir; **onaylı amper
 kapasitesi hesabı veya doğrulanmış çalışma akımı sınırı değildir**. Kart
@@ -43,10 +46,10 @@ PCM derlemesi de başarılı.
 
 ## Kurulum
 
-[PCB Heatmap 0.4.0 ZIP paketini](https://github.com/MEY-26/pcb-heatmap/releases/tag/v0.4.0)
+[En son PCB Heatmap sürüm ZIP paketini](https://github.com/MEY-26/pcb-heatmap/releases/latest)
 indir ve **Plugin and Content Manager → Dosyadan Kur** bölümünde seç.
-Resmî KiCad kataloğunda şu anda Windows için 0.3.4 bulunuyor.
-[0.4.0 katalog güncellemesini takip et](https://gitlab.com/kicad/addons/metadata/-/merge_requests/781).
+Resmî KiCad kataloğunda şu anda Windows için 0.3.4 bulunuyor; yayın durumunu
+[PUBLISHING.md](PUBLISHING.md) üzerinden takip et.
 
 Diğer seçenek, bu depodaki `pcb_heatmap` klasörünü aşağıdaki konumlardan birine
 kopyalamaktır. Mevcut kurulumu önce eklentilerin tarandığı klasörün dışında
@@ -73,7 +76,7 @@ NumPy ve wxPython KiCad 10 Python’uyla birlikte gelir; Linux’ta dağıtımı
 Python’u kullanılır. Paket metadatası iki platformu da bildirir. macOS
 sınanmadı.
 
-## 0.4.0 penceresi
+## 0.4.1 penceresi
 
 Pencere, kontrollerin değil işin etrafında düzenlenmiştir:
 

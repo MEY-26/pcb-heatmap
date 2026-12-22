@@ -1,4 +1,4 @@
-# PCB Heatmap 0.4.0
+# PCB Heatmap 0.4.1
 
 ![PCB Heatmap logo](docs/icon-preview.png)
 
@@ -9,10 +9,12 @@ drop, copper loss and estimated steady-state **board** temperature. Define
 sources, loads and component heat by clicking the saved PCB view, then inspect
 colored maps by layer and net. English and Turkish UI are included.
 
-**0.4.0 rebuilds the interface and adds Linux support.** The window follows the
-active KiCad PCB colour theme and the desktop accent colour, so it sits inside a
-dark or light KiCad instead of fighting it. It is a KiCad 10.0 SWIG ActionPlugin
-for Windows and Linux.
+**0.4.1 is a follow-up to the 0.4.0 interface rebuild and Linux support.** It
+adds screen-cached pan and zoom, fixes renamed stackup layers and via contacts,
+and keeps markers visible after upgrading. The window follows the active KiCad
+PCB colour theme and the desktop accent colour, so it sits inside a dark or
+light KiCad instead of fighting it. It is a KiCad 10.0 SWIG ActionPlugin for
+Windows and Linux.
 
 This is an engineering prototype for comparison and hotspot investigation,
 **not a certified ampacity calculator or a validated operating-current rating**.
@@ -47,10 +49,10 @@ pass, plus the canvas smoke test and a deterministic PCM build.
 
 ## Installation
 
-Download the [PCB Heatmap 0.4.0 release ZIP](https://github.com/MEY-26/pcb-heatmap/releases/tag/v0.4.0)
+Download the [latest PCB Heatmap release ZIP](https://github.com/MEY-26/pcb-heatmap/releases/latest)
 and select it in **Plugin and Content Manager → Install from File…**.
-The official KiCad catalogue currently offers 0.3.4 on Windows. Follow the
-[0.4.0 catalogue update](https://gitlab.com/kicad/addons/metadata/-/merge_requests/781).
+The official KiCad catalogue currently offers 0.3.4 on Windows; see
+[publication status](PUBLISHING.md).
 
 Alternatively, copy this repository's `pcb_heatmap` folder into one of these
 locations, backing up an existing installation outside the scanned plugin
@@ -76,7 +78,7 @@ API, not an IPC plugin. KiCad 10's Python supplies NumPy and wxPython on
 Windows; Linux uses the distribution's KiCad Python. Both platforms are declared
 by the package metadata. macOS is not tested.
 
-## The 0.4.0 window
+## The 0.4.1 window
 
 The window is organised around the task, not around controls:
 
