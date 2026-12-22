@@ -209,6 +209,8 @@ class BoardCanvas(wx.Panel):
         self._overlay = None
         self._overlay_bitmap = None
         self._overlay_image = None
+        self._overlay_rgb = None
+        self._overlay_alpha = None
         self._overlay_sub = None
         self._overlay_sub_key = None
         self._ramp = colormap.DEFAULT_RAMP
@@ -707,6 +709,8 @@ class BoardCanvas(wx.Panel):
         if not info:
             self._overlay_bitmap = None
             self._overlay_image = None
+            self._overlay_rgb = None
+            self._overlay_alpha = None
             self._overlay_sub = None
             self._overlay_sub_key = None
             self.Refresh(False)
@@ -719,6 +723,8 @@ class BoardCanvas(wx.Panel):
         image.SetData(rgb.tobytes())
         image.SetAlpha(alpha.tobytes())
         self._overlay_image = image
+        self._overlay_rgb = rgb
+        self._overlay_alpha = alpha
         self._overlay_sub = None
         self._overlay_sub_key = None
         self._overlay_bitmap = wx.Bitmap(image)
@@ -750,6 +756,8 @@ class BoardCanvas(wx.Panel):
             self._overlay = None
             self._overlay_bitmap = None
             self._overlay_image = None
+            self._overlay_rgb = None
+            self._overlay_alpha = None
             self._overlay_sub = None
             self._overlay_sub_key = None
             self._invalidate_world()
@@ -1841,36 +1849,58 @@ class BoardCanvas(wx.Panel):
             gc.DrawBitmap(self._overlay_bitmap, x, y,
                           cols * cell * self.scale, rows * cell * self.scale)
             return
-        if wx.Platform == '__WXMSW__':
-            # Slice/clip optimisations for the overlay bitmap mis-render through
-            # GDI+ (the sliced bitmap comes out fully transparent).  The full
-            # bitmap path is the one that works on MSW.
-            gc.DrawBitmap(self._overlay_bitmap, x, y,
-                          cols * cell * self.scale, rows * cell * self.scale)
+        # Whole cells fully inside the viewport are drawn from one cached
+        # sub-bitmap whose destination never exceeds the viewport.  Cells cut
+        # by the viewport edge are drawn as rectangles; there are at most a
+        # viewport border's worth of them.  This also keeps GDI+ away from
+        # huge destination scales, which fail or stall on Windows.
+        c0 = max(0, int(math.ceil((clip[0] - origin_x) / cell)))
+        c1 = min(cols, int(math.floor((clip[2] - origin_x) / cell)))
+        r0 = max(0, int(math.ceil((clip[1] - origin_y) / cell)))
+        r1 = min(rows, int(math.floor((clip[3] - origin_y) / cell)))
+        if c1 > c0 and r1 > r0:
+            key = (c0, r0, c1, r1)
+            if self._overlay_sub_key != key or self._overlay_sub is None:
+                sub_image = self._overlay_image.GetSubImage(
+                    wx.Rect(c0, r0, c1 - c0, r1 - r0))
+                self._overlay_sub = wx.Bitmap(sub_image)
+                self._overlay_sub_key = key
+            sx, sy = self.world_to_screen(origin_x + c0 * cell, origin_y + r0 * cell)
+            gc.DrawBitmap(self._overlay_sub, sx, sy,
+                          (c1 - c0) * cell * self.scale, (r1 - r0) * cell * self.scale)
+        vc0 = max(0, int(math.floor((clip[0] - origin_x) / cell)))
+        vc1 = min(cols, int(math.ceil((clip[2] - origin_x) / cell)))
+        vr0 = max(0, int(math.floor((clip[1] - origin_y) / cell)))
+        vr1 = min(rows, int(math.ceil((clip[3] - origin_y) / cell)))
+        if vc1 <= vc0 or vr1 <= vr0:
             return
-        # Draw only the visible cell rectangle (plus one cell for filtering).
-        c0 = max(0, int(math.floor((clip[0] - origin_x) / cell)) - 1)
-        c1 = min(cols, int(math.ceil((clip[2] - origin_x) / cell)) + 1)
-        r0 = max(0, int(math.floor((clip[1] - origin_y) / cell)) - 1)
-        r1 = min(rows, int(math.ceil((clip[3] - origin_y) / cell)) + 1)
-        if c1 <= c0 or r1 <= r0:
-            return
-        if c0 == 0 and r0 == 0 and c1 == cols and r1 == rows:
-            gc.DrawBitmap(self._overlay_bitmap, x, y,
-                          cols * cell * self.scale, rows * cell * self.scale)
-            return
-        # Slice the source wx.Image: Bitmap.GetSubBitmap() drops the alpha
-        # channel on MSW, and clipping the full scaled bitmap is unreliable
-        # there too.  The viewport slice is cached until the view moves.
-        key = (c0, r0, c1, r1)
-        if self._overlay_sub_key != key or self._overlay_sub is None:
-            sub_image = self._overlay_image.GetSubImage(
-                wx.Rect(c0, r0, c1 - c0, r1 - r0))
-            self._overlay_sub = wx.Bitmap(sub_image)
-            self._overlay_sub_key = key
-        sx, sy = self.world_to_screen(origin_x + c0 * cell, origin_y + r0 * cell)
-        gc.DrawBitmap(self._overlay_sub, sx, sy,
-                      (c1 - c0) * cell * self.scale, (r1 - r0) * cell * self.scale)
+        rgb = self._overlay_rgb
+        alpha = self._overlay_alpha
+        size = cell * self.scale
+
+        def paint_cell(cc, rr):
+            a = int(alpha[rr, cc])
+            if not a:
+                return
+            colour = rgb[rr, cc]
+            sx, sy = self.world_to_screen(origin_x + cc * cell, origin_y + rr * cell)
+            gc.SetBrush(wx.Brush(wx.Colour(int(colour[0]), int(colour[1]), int(colour[2]), a)))
+            gc.SetPen(wx.TRANSPARENT_PEN)
+            gc.DrawRectangle(sx, sy, size, size)
+
+        for rr in range(vr0, vr1):
+            if r0 <= rr < r1:
+                if c1 > c0:
+                    for cc in range(vc0, min(c0, vc1)):
+                        paint_cell(cc, rr)
+                    for cc in range(max(c1, vc0), vc1):
+                        paint_cell(cc, rr)
+                else:
+                    for cc in range(vc0, vc1):
+                        paint_cell(cc, rr)
+            else:
+                for cc in range(vc0, vc1):
+                    paint_cell(cc, rr)
 
     def _top_whole_geometry(self, w, h):
         """Screen-pixel bitmap size for a whole-board top cache, or None."""
