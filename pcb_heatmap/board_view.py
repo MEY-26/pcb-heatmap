@@ -208,6 +208,9 @@ class BoardCanvas(wx.Panel):
         self._tooltip_text = ''
         self._overlay = None
         self._overlay_bitmap = None
+        self._overlay_image = None
+        self._overlay_sub = None
+        self._overlay_sub_key = None
         self._ramp = colormap.DEFAULT_RAMP
         self._marquee = None
         self._marquee_add = False
@@ -703,6 +706,9 @@ class BoardCanvas(wx.Panel):
         info = self._overlay
         if not info:
             self._overlay_bitmap = None
+            self._overlay_image = None
+            self._overlay_sub = None
+            self._overlay_sub_key = None
             self.Refresh(False)
             return
         rgb = colormap.colorize(info['values'], info['valid'], info['scale'][0],
@@ -712,6 +718,9 @@ class BoardCanvas(wx.Panel):
         image = wx.Image(rgb.shape[1], rgb.shape[0])
         image.SetData(rgb.tobytes())
         image.SetAlpha(alpha.tobytes())
+        self._overlay_image = image
+        self._overlay_sub = None
+        self._overlay_sub_key = None
         self._overlay_bitmap = wx.Bitmap(image)
         self.Refresh(False)
 
@@ -740,6 +749,9 @@ class BoardCanvas(wx.Panel):
         if self._overlay is not None:
             self._overlay = None
             self._overlay_bitmap = None
+            self._overlay_image = None
+            self._overlay_sub = None
+            self._overlay_sub_key = None
             self._invalidate_world()
             self._cache_key = None
             self._schedule_world_prebuild()
@@ -1840,14 +1852,18 @@ class BoardCanvas(wx.Panel):
             gc.DrawBitmap(self._overlay_bitmap, x, y,
                           cols * cell * self.scale, rows * cell * self.scale)
             return
-        # Do not slice with Bitmap.GetSubBitmap: on MSW it drops the alpha
-        # channel.  Clip the full bitmap to the visible cells instead.
+        # Slice the source wx.Image: Bitmap.GetSubBitmap() drops the alpha
+        # channel on MSW, and clipping the full scaled bitmap is unreliable
+        # there too.  The viewport slice is cached until the view moves.
+        key = (c0, r0, c1, r1)
+        if self._overlay_sub_key != key or self._overlay_sub is None:
+            sub_image = self._overlay_image.GetSubImage(
+                wx.Rect(c0, r0, c1 - c0, r1 - r0))
+            self._overlay_sub = wx.Bitmap(sub_image)
+            self._overlay_sub_key = key
         sx, sy = self.world_to_screen(origin_x + c0 * cell, origin_y + r0 * cell)
-        ex, ey = self.world_to_screen(origin_x + c1 * cell, origin_y + r1 * cell)
-        gc.Clip(sx, sy, ex - sx, ey - sy)
-        gc.DrawBitmap(self._overlay_bitmap, x, y,
-                      cols * cell * self.scale, rows * cell * self.scale)
-        gc.ResetClip()
+        gc.DrawBitmap(self._overlay_sub, sx, sy,
+                      (c1 - c0) * cell * self.scale, (r1 - r0) * cell * self.scale)
 
     def _top_whole_geometry(self, w, h):
         """Screen-pixel bitmap size for a whole-board top cache, or None."""
