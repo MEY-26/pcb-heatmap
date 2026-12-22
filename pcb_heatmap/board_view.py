@@ -1841,6 +1841,13 @@ class BoardCanvas(wx.Panel):
             gc.DrawBitmap(self._overlay_bitmap, x, y,
                           cols * cell * self.scale, rows * cell * self.scale)
             return
+        if wx.Platform == '__WXMSW__':
+            # Slice/clip optimisations for the overlay bitmap mis-render through
+            # GDI+ (the sliced bitmap comes out fully transparent).  The full
+            # bitmap path is the one that works on MSW.
+            gc.DrawBitmap(self._overlay_bitmap, x, y,
+                          cols * cell * self.scale, rows * cell * self.scale)
+            return
         # Draw only the visible cell rectangle (plus one cell for filtering).
         c0 = max(0, int(math.floor((clip[0] - origin_x) / cell)) - 1)
         c1 = min(cols, int(math.ceil((clip[2] - origin_x) / cell)) + 1)
