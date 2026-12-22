@@ -114,6 +114,22 @@ class SolverTests(unittest.TestCase):
         self.assertAlmostEqual(result.via_current_a[0]['max_current_a'], 3, places=7)
         self.assertEqual(result.via_current_a[0]['segments'][0]['from_layer'], 0)
 
+    def test_via_connects_layers_with_no_intermediate_planar_copper(self):
+        board = strip(layers=3, rows=1, columns=1)
+        board.copper[1] = 0
+        board.net_copper['N'][1] = 0
+        board.vias = [Via(.5, .5, .2, .45, 0, 2, 'N', 25, 'V1')]
+        # Extractor leaves an explicitly empty contact list for a layer
+        # crossed by the via but carrying no planar copper of this net.
+        board.metadata['via_cells'] = [{0: [(0, 0)], 1: [], 2: [(0, 0)]}]
+        add_pad(board, 'S', 'N', [(0, 0, 0)])
+        add_pad(board, 'D', 'N', [(2, 0, 0)])
+        result = analyze(board, scenario(2))
+        via = result.via_current_a[0]
+        self.assertAlmostEqual(via['max_current_a'], 2, places=8)
+        self.assertEqual([(seg['from_layer'], seg['to_layer']) for seg in via['segments']],
+                         [(0, 2)])
+
     def test_other_net_receives_heat_without_electrical_short(self):
         board = strip(rows=5, columns=8)
         a = np.zeros_like(board.copper); a[:, 0, :] = 1

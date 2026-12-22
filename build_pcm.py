@@ -17,10 +17,10 @@ ROOT = Path(__file__).resolve().parent
 if not (ROOT / 'pcb_heatmap').is_dir():
     ROOT = ROOT.parent
 SOURCE = ROOT / 'pcb_heatmap'
-VERSION = '0.4.0'
+VERSION = '0.4.1'
 IDENTIFIER = 'com.github.mey-26.pcb-heatmap'
 FILES = (
-    '__init__.py', 'plugin.py', 'main.py', 'model.py', 'extractor.py', 'solver.py',
+    '__init__.py', 'plugin.py', 'main.py', 'model.py', 'extractor.py', 'stackup.py', 'solver.py',
     'gui.py', 'visual_gui.py', 'board_view.py', 'layout_export.py', 'contacts.py',
     'snapshot.py', 'ui_controls.py', 'preferences.py', 'materials.py', 'i18n.py',
     'worker.py', 'theme.py', 'colormap.py', 'paths.py', 'ui_state.py',

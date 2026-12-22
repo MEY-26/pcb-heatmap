@@ -66,7 +66,8 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(entry['download_size'], package.stat().st_size)
         self.assertEqual(entry['install_size'], install_size)
         self.assertEqual(entry['download_url'],
-                         'https://github.com/MEY-26/pcb-heatmap/releases/download/v0.4.0/' + package.name)
+                         f'https://github.com/MEY-26/pcb-heatmap/releases/download/v{builder.VERSION}/'
+                         + package.name)
         self.assertEqual((directory / 'icon.png').read_bytes(), (self.source / 'pcm-icon.png').read_bytes())
         self.assertEqual((package.parent / 'SHA256SUMS.txt').read_text(), digest + '  ' + package.name + '\n')
 

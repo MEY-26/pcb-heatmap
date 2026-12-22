@@ -1,4 +1,4 @@
-# PCB Heatmap 0.4.0
+# PCB Heatmap 0.4.1
 
 ![PCB Heatmap logo](docs/icon-preview.png)
 
@@ -9,10 +9,12 @@ drop, copper loss and estimated steady-state **board** temperature. Define
 sources, loads and component heat by clicking the saved PCB view, then inspect
 colored maps by layer and net. English and Turkish UI are included.
 
-**0.4.0 rebuilds the interface and adds Linux support.** The window follows the
-active KiCad PCB colour theme and the desktop accent colour, so it sits inside a
-dark or light KiCad instead of fighting it. It is a KiCad 10.0 SWIG ActionPlugin
-for Windows and Linux.
+**0.4.1 is a follow-up to the 0.4.0 interface rebuild and Linux support.** It
+adds screen-cached pan and zoom, fixes renamed stackup layers and via contacts,
+and keeps markers visible after upgrading. The window follows the active KiCad
+PCB colour theme and the desktop accent colour, so it sits inside a dark or
+light KiCad instead of fighting it. It is a KiCad 10.0 SWIG ActionPlugin for
+Windows and Linux.
 
 This is an engineering prototype for comparison and hotspot investigation,
 **not a certified ampacity calculator or a validated operating-current rating**.
@@ -40,17 +42,17 @@ All checks were run on **Fedora Linux 44** (KDE Plasma, Wayland session) with
 **KiCad 10.0.8**, Python 3.14.10, wxPython 4.2.4 (GTK3) and NumPy 2.4.6, on an
 AMD Ryzen 9 5950X (32 logical CPUs). The native suite ran against the
 distribution's `pcbnew`; the plugin itself was installed and exercised inside the
-Flatpak KiCad build. Result: 140 portable, 50 GUI, 33 native and 8 package tests
+Flatpak KiCad build. Result: 146 portable, 72 GUI, 34 native and 8 package tests
 pass, plus the canvas smoke test and a deterministic PCM build.
 
 [Türkçe](README.tr.md) · [Releases](https://github.com/MEY-26/pcb-heatmap/releases) · [Issues](https://github.com/MEY-26/pcb-heatmap/issues)
 
 ## Installation
 
-Download the [PCB Heatmap 0.4.0 release ZIP](https://github.com/MEY-26/pcb-heatmap/releases/tag/v0.4.0)
+Download the [latest PCB Heatmap release ZIP](https://github.com/MEY-26/pcb-heatmap/releases/latest)
 and select it in **Plugin and Content Manager → Install from File…**.
-The official KiCad catalogue currently offers 0.3.4 on Windows. Follow the
-[0.4.0 catalogue update](https://gitlab.com/kicad/addons/metadata/-/merge_requests/781).
+The official KiCad catalogue currently offers 0.3.4 on Windows; see
+[publication status](PUBLISHING.md).
 
 Alternatively, copy this repository's `pcb_heatmap` folder into one of these
 locations, backing up an existing installation outside the scanned plugin
@@ -76,7 +78,7 @@ API, not an IPC plugin. KiCad 10's Python supplies NumPy and wxPython on
 Windows; Linux uses the distribution's KiCad Python. Both platforms are declared
 by the package metadata. macOS is not tested.
 
-## The 0.4.0 window
+## The 0.4.1 window
 
 The window is organised around the task, not around controls:
 
@@ -110,14 +112,31 @@ The window is organised around the task, not around controls:
   a rerun after changing a terminal value went from **17.2 s to 2.6 s**; the
   first run in a session still pays the full cost. Cancelling or closing the
   window ends the worker.
-- **Pan and zoom stay interactive with a map shown.** A whole-board preview
-  bitmap at 4× the old resolution (6144 px longest edge, about 120 MB) is
-  blitted during the gesture by copying only the visible source rectangle, so
-  zooming out always shows the entire board and pads stay legible while zoomed
-  in. The sharp vector frame is rebuilt 140 ms after the gesture stops. Measured
-  ~2–5 ms per gesture frame instead of ~350 ms; the bitmap takes ~0.7 s to build
-  once, after the board loads and again when a map first appears. Lower
-  `board_view.WORLD_BITMAP_LIMIT` to 4096 for ~54 MB and 2.7× detail.
+- **Pan and zoom stay interactive with a map shown.** Every frame uses the same
+  paint path, so nothing changes appearance when the mouse is released. The
+  base is the whole-board bitmap (6144 px longest edge) while it is
+  supersampled—about 5× at fit zoom—and a cached vector base once zoomed in;
+  both are rendered into a screen-resolution cache and copied 1:1 to the
+  window. The static top layer (outline, holes, via drills, pad outlines and
+  numbers, references) is cached the same way—whole-board while it fits the
+  pixel budget (fit through 4× on Twin-GaN), viewport plus overscan when zoomed
+  in further—while the heatmap, role tints, selection and markers stay live, so
+  releasing the mouse never swaps a frame or repaints. At high zoom, panning
+  past the overscan margin scrolls the cached base and re-renders only the
+  newly exposed strips instead of rebuilding the whole view.
+  On Twin-GaN (1,068 pads, 1,342 vias, 2,380 copper items, 2000×1200 window),
+  paint cost fell from 84 ms to 5.4–6.1 ms per frame at fit/2×/4×/8×/16×,
+  reaching the probe's 60 Hz paint cadence cap at every zoom (median
+  59.7–60.1 fps; fit went from 11.9 to 60.1 fps, 2× from 26.5 to 59.7, 4× from
+  50.9 to 60.1); the frame before and after release is pixel-identical. Long
+  drags across the cache margins stayed at 60 fps median (p90 17.6–18.2 ms);
+  at 8× a few top-cache rebuild frames reached ~27–32 ms. Wheel zoom still
+  rebuilds the screen caches on each tick (the first frame at 2×/4× took
+  ~70/130 ms in the probe). The whole-board bitmap costs ~0.4 s on Twin-GaN
+  (~1 s on a dense ten-layer board) and the path cache ~0.07 s. At 2000×1200
+  the base cache is ~17 MB, the top cache 6–91 MB depending on zoom (whole-board
+  top cache ~91 MB at 4×), and the scroll scratch adds ~17 MB at high zoom.
+  Lower `board_view.WORLD_BITMAP_LIMIT` to 4096 for ~67 MB (1.5× less detail).
 - **Copper foil thickness** is editable per layer in µm; leaving it at the
   stackup values changes nothing, and an override is saved with the scenario.
 - **Markers can be hidden** (toolbar pin, `M`, or Layers & objects) so the map

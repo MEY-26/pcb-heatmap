@@ -9,127 +9,12 @@ from __future__ import annotations
 import hashlib
 import math
 from pathlib import Path
-import re
 import numpy as np
 import pcbnew as p
 
 from .geometry import sample_polygons as _sample_polygons
-from .model import AnalysisError, Layer, Pad, RasterBoard, Via
-
-_IU = 1_000_000.0
-
-
-def _parse(text, require_board=True):
-    """Small data-only s-expression parser; does not evaluate board contents."""
-    tokens = re.finditer(r'\(|\)|"(?:\\.|[^"\\])*"|[^\s()]+', text)
-    stack, root = [], None
-    for match in tokens:
-        token = match.group()
-        if token == '(':
-            node = []
-            if stack:
-                stack[-1].append(node)
-            stack.append(node)
-            if root is None:
-                root = node
-        elif token == ')':
-            if not stack:
-                raise AnalysisError('Invalid KiCad file: unmatched closing parenthesis.')
-            stack.pop()
-        else:
-            if token.startswith('"'):
-                token = re.sub(r'\\([\\"])', r'\1', token[1:-1])
-            if not stack:
-                raise AnalysisError('Invalid KiCad file.')
-            stack[-1].append(token)
-    if stack or not root or (require_board and root[0] != 'kicad_pcb'):
-        raise AnalysisError('Not a complete .kicad_pcb file.')
-    return root
-
-
-def _child(node, key):
-    return next((x for x in node if isinstance(x, list) and x and x[0] == key), None)
-
-
-def _number(node, key, default=None):
-    found = _child(node or [], key)
-    return float(found[1]) if found and len(found) > 1 else default
-
-
-def _find_block(text, key):
-    """Return the balanced ``(key ...)`` s-expression, or None.
-
-    Tokenising the whole 22 MB board just to locate the stackup cost more than
-    the rest of inspection, so only that subtree is parsed.
-    """
-    start = text.find('(' + key)
-    if start < 0:
-        return None
-    depth, in_string, escape = 0, False, False
-    for position in range(start, len(text)):
-        character = text[position]
-        if in_string:
-            if escape:
-                escape = False
-            elif character == '\\':
-                escape = True
-            elif character == '"':
-                in_string = False
-            continue
-        if character == '"':
-            in_string = True
-        elif character == '(':
-            depth += 1
-        elif character == ')':
-            depth -= 1
-            if depth == 0:
-                return text[start:position + 1]
-    return None
-
-
-def _read_stackup(path, board):
-    native_ids = list(board.GetEnabledLayers().CuStack())
-    names = [board.GetLayerName(i) for i in native_ids]
-    try:
-        nominal = board.GetDesignSettings().GetBoardThickness() / _IU
-    except Exception:
-        nominal = 1.6
-    text = Path(path).read_text(encoding='utf-8-sig')
-    block = _find_block(text, 'stackup')
-    stack = _parse(block, require_board=False) if block else None
-    copper = []
-    z = 0.0
-    warnings = []
-    if stack:
-        for item in stack[1:]:
-            if not isinstance(item, list) or not item or item[0] != 'layer':
-                continue
-            name = item[1]
-            if name in names:
-                thickness = _number(item, 'thickness')
-                if thickness is None or thickness <= 0:
-                    raise AnalysisError(f'Missing copper thickness in stackup: {name}.')
-                copper.append(Layer(name, thickness, z + thickness / 2))
-                z += thickness
-            elif str(name).lower().startswith('dielectric '):
-                # KiCad can store multiple dielectric sublayers within one item.
-                thicknesses = [float(c[1]) for c in item[2:] if isinstance(c, list)
-                               and c and c[0] == 'thickness']
-                if not thicknesses or any(t <= 0 for t in thicknesses):
-                    raise AnalysisError(f'Missing dielectric thickness: {name}.')
-                z += sum(thicknesses)
-        if [x.name for x in copper] != names:
-            raise AnalysisError('Physical stackup does not match the enabled copper-layer order.')
-        # Mask is excluded from the FR4/copper heat-conduction slab.
-        if abs(z - nominal) > max(.05, nominal * .05):
-            warnings.append(f'Copper/dielectric stackup is {z:.4g} mm; nominal board thickness '
-                            f'is {nominal:.4g} mm. The physical stackup is used.')
-    else:
-        # Inspect may still be useful, but analysis must not invent foil thickness.
-        warnings.append('No explicit physical stackup. Set copper and dielectric thicknesses in Board Setup.')
-        copper = [Layer(name, 0.0, nominal * (i + .5) / len(names)) for i, name in enumerate(names)]
-        z = nominal
-    return native_ids, copper, z, warnings
+from .model import AnalysisError, Pad, RasterBoard, Via
+from .stackup import _IU, _read_stackup
 
 
 def _uuid(item):
@@ -279,13 +164,16 @@ def rasterize(board_path, net_names, cell_mm=.25, via_plating_um=25.0,
     hole_records = []
     track_min = float('inf')
 
-    def add(poly, k, net):
+    def add(poly, k, net, include_net=True):
         if poly.IsEmpty():
             return
         # Append cheaply, then one native union per layer. Repeated union of
         # thousands of overlapping tracks/vias is unnecessarily quadratic.
+        # Via annuli stay in the thermal copper set but are not treated as
+        # planar electrical islands; via barrel contacts are resolved against
+        # the planar copper they actually land on.
         all_polys[k].Append(poly)
-        if net in selected:
+        if include_net and net in selected:
             net_polys[net][k].Append(poly)
 
     for fp in board.GetFootprints():
@@ -346,7 +234,7 @@ def rasterize(board_path, net_names, cell_mm=.25, via_plating_um=25.0,
                     continue
                 # Per-layer annular diameter is respected (KiCad padstack).
                 poly = _circle(pos.x, pos.y, item.GetWidth(ids[k])/2, error)
-                add(poly, k, net)
+                add(poly, k, net, include_net=False)
                 pp[k] = poly
             vias.append(Via(pos.x/_IU, pos.y/_IU, drill/_IU, item.GetWidth(ids[start])/_IU,
                             start, end, net, via_plating_um, _uuid(item)))
@@ -467,11 +355,17 @@ def rasterize(board_path, net_names, cell_mm=.25, via_plating_um=25.0,
     for via, pp in zip(vias, via_polys):
         contacts = {}
         for k, original in pp.items():
-            contacts[k] = contact_cells(original,k,via.net if via.net in selected else None)
+            contacts[k] = contact_cells(original, k, via.net if via.net in selected else None)
+            if via.net in selected and not contacts[k]:
+                # An annulus over a layer with no planar copper of this net is a
+                # legitimate isolated via pad (e.g. through-vias crossing an
+                # unused inner layer).  Only fail when the annulus itself cannot
+                # be resolved by the mesh.
+                if not contact_cells(original, k, None):
+                    raise AnalysisError(
+                        f'Via {via.identifier}: annular copper does not resolve on its layer span. '
+                        'Choose a finer mesh.')
         via_cells.append(contacts)
-        if via.net in selected and any(not c for c in contacts.values()):
-            raise AnalysisError(f'Via {via.identifier}: annular copper does not resolve on its layer span. '
-                                'Choose a finer mesh.')
     tick('Geometry ready', 1.0)
     if hashlib.sha256(path.read_bytes()).hexdigest() != sha:
         raise AnalysisError('The PCB changed during extraction. Save and retry.')

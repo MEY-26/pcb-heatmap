@@ -24,11 +24,11 @@ PORTABLE_MODULES = (
     'test_geometry', 'test_generic_inputs', 'test_load_summary', 'test_paths',
     'test_preferences',
     'test_solver', 'test_solver_acceleration', 'test_solver_diagnostics',
-    'test_terminal_split', 'test_theme', 'test_ui_state', 'test_validation', 'test_warm_start',
+    'test_stackup', 'test_terminal_split', 'test_theme', 'test_ui_state', 'test_validation', 'test_warm_start',
 )
 GUI_MODULES = (
-    'test_light_buttons', 'test_light_controls', 'test_settings_gui',
-    'test_ui_interactions', 'test_visual_editing',
+    'test_canvas_rendering', 'test_light_buttons', 'test_light_controls',
+    'test_settings_gui', 'test_ui_interactions', 'test_visual_editing',
 )
 NATIVE_MODULES = (
     'test_snapshot', 'test_worker', 'test_visual_worker',

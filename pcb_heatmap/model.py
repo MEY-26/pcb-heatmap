@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 import numpy as np
 
-VERSION = '0.4.0'
+VERSION = '0.4.1'
 
 #: How one terminal group's total is divided over its pads.  ``area`` is the
 #: 0.3.4 rule (equal per resolved copper cell); ``per_pad`` gives every pad an

@@ -459,8 +459,12 @@ def _make_electrical(board, scenario, net, z, cancel, copper_t=None):
         low, high = sorted((via.start_layer, via.end_layer))
         ring = {layer: _via_contacts(board, vi, layer, index) for layer in range(low, high + 1)}
         contacts = [layer for layer in range(low, high + 1) if ring[layer]]
-        if low not in contacts or high not in contacts:
-            raise AnalysisError(f'Via {via.identifier or vi} on {net} has an unresolved endpoint; use a finer mesh.')
+        # A via crosses layers that carry no planar copper for this net (for
+        # example a stitching-via field over an unused inner layer).  Those
+        # annuli are isolated pads; the barrel only couples the layers that
+        # actually have planar copper contacts.
+        if len(contacts) < 2:
+            continue
         for l1, l2 in zip(contacts[:-1], contacts[1:]):
             # Distributed annulus coupling; total G is exactly sigma*A/span.
             share = area / (z[l2] - z[l1]) / (len(ring[l1]) * len(ring[l2]))

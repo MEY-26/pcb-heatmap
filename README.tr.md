@@ -1,4 +1,4 @@
-# PCB Heatmap 0.4.0
+# PCB Heatmap 0.4.1
 
 ![PCB Heatmap logosu](docs/icon-preview.png)
 
@@ -9,9 +9,12 @@
 yük ve komponent ısısını kayıtlı PCB görünümüne tıklayarak tanımla; renkli
 haritaları katman ve ağ bazında incele. İngilizce ve Türkçe arayüz bulunur.
 
-**0.4.0 arayüzü yeniler ve Linux desteği ekler.** Pencere, etkin KiCad PCB renk
-temasını ve masaüstü vurgu rengini izler; koyu ya da açık KiCad’in içine oturur.
-Windows ve Linux için KiCad 10.0 SWIG ActionPlugin’idir.
+**0.4.1, 0.4.0 arayüz yenilemesinin ve Linux desteğinin devamıdır.** Ekran
+önbellekli kaydırma ve yakınlaştırma ekler, yeniden adlandırılmış stackup
+katmanlarını ve via temaslarını düzeltir, yükseltmeden sonra işaretçileri görünür
+tutar. Pencere, etkin KiCad PCB renk temasını ve masaüstü vurgu rengini izler;
+koyu ya da açık KiCad’in içine oturur. Windows ve Linux için KiCad 10.0 SWIG
+ActionPlugin’idir.
 
 Bu bir karşılaştırma ve sıcak nokta araştırma prototipidir; **onaylı amper
 kapasitesi hesabı veya doğrulanmış çalışma akımı sınırı değildir**. Kart
@@ -35,18 +38,18 @@ mühendislik olarak sunulmaz.
 Tüm kontroller **Fedora Linux 44** (KDE Plasma, Wayland) üzerinde **KiCad
 10.0.8**, Python 3.14.10, wxPython 4.2.4 (GTK3) ve NumPy 2.4.6 ile, AMD Ryzen 9
 5950X (32 mantıksal çekirdek) üzerinde çalıştırıldı. Yerel test grubu dağıtımın
-`pcbnew` modülüyle, eklenti ise Flatpak KiCad içinde kurulup denendi. Sonuç: 140
-hesap, 50 arayüz, 33 yerel ve 8 paket testi geçti; canvas smoke ve belirlenimci
+`pcbnew` modülüyle, eklenti ise Flatpak KiCad içinde kurulup denendi. Sonuç: 146
+hesap, 72 arayüz, 34 yerel ve 8 paket testi geçti; canvas smoke ve belirlenimci
 PCM derlemesi de başarılı.
 
 [English](README.md) · [Sürümler](https://github.com/MEY-26/pcb-heatmap/releases) · [Hata bildir](https://github.com/MEY-26/pcb-heatmap/issues)
 
 ## Kurulum
 
-[PCB Heatmap 0.4.0 ZIP paketini](https://github.com/MEY-26/pcb-heatmap/releases/tag/v0.4.0)
+[En son PCB Heatmap sürüm ZIP paketini](https://github.com/MEY-26/pcb-heatmap/releases/latest)
 indir ve **Plugin and Content Manager → Dosyadan Kur** bölümünde seç.
-Resmî KiCad kataloğunda şu anda Windows için 0.3.4 bulunuyor.
-[0.4.0 katalog güncellemesini takip et](https://gitlab.com/kicad/addons/metadata/-/merge_requests/781).
+Resmî KiCad kataloğunda şu anda Windows için 0.3.4 bulunuyor; yayın durumunu
+[PUBLISHING.md](PUBLISHING.md) üzerinden takip et.
 
 Diğer seçenek, bu depodaki `pcb_heatmap` klasörünü aşağıdaki konumlardan birine
 kopyalamaktır. Mevcut kurulumu önce eklentilerin tarandığı klasörün dışında
@@ -73,7 +76,7 @@ NumPy ve wxPython KiCad 10 Python’uyla birlikte gelir; Linux’ta dağıtımı
 Python’u kullanılır. Paket metadatası iki platformu da bildirir. macOS
 sınanmadı.
 
-## 0.4.0 penceresi
+## 0.4.1 penceresi
 
 Pencere, kontrollerin değil işin etrafında düzenlenmiştir:
 
@@ -103,11 +106,31 @@ Pencere, kontrollerin değil işin etrafında düzenlenmiştir:
   başlangıç tahmini olarak tutar. Altı katmanlı kartta tek ağ için bir uç
   değerini değiştirip yeniden çalıştırmak **17,2 s'den 2,6 s'ye** indi; oturumun
   ilk çalışması tam maliyeti ödemeye devam eder.
-- **Harita açıkken kaydırma ve yakınlaştırma akıcıdır.** Hareket sırasında tüm
-  kartı kapsayan bir bitmap (en fazla 1536 px; yalnız katman veya çizilen nesne
-  sınıfları değişince yenilenir) dönüştürülür; böylece uzaklaştırınca önceki
-  görünüm parçası değil kartın tamamı görünür. Keskin kare hareket bittikten
-  140 ms sonra çizilir (hareket karesi ~4 ms, tam çizim ~350 ms).
+- **Harita açıkken kaydırma ve yakınlaştırma akıcıdır.** Her kare aynı çizim
+  yolunu kullanır; fare bırakıldığında görünüm değişmez. Taban, ekrandan en az
+  ~5× daha ayrıntılıyken (sığdırma yakınlığında) tüm kartı kapsayan bitmap'i
+  (en fazla 6144 px), yakınlaştırınca ise önbelleğe alınmış vektör tabanını
+  kullanır; her ikisi de ekran çözünürlüğünde bir önbelleğe çizilip pencereye
+  1:1 kopyalanır. Statik üst katman (dış çizgi, delikler, via matkapları, pad
+  dış çizgileri ve numaraları, referanslar) da aynı şekilde önbelleğe alınır—
+  piksel bütçesine sığdıkça tüm kart (Twin-GaN'de sığdırma–4×), daha yakında
+  görünüm ve taşma payı—; harita, rol tonları, seçim ve işaretler canlı kalır;
+  böylece fare bırakıldığında kare değişmez ve yeniden çizim olmaz. Yüksek
+  yakınlaştırmada taşma payı aşılınca önbellek kaydırılır ve yalnızca yeni
+  açılan şeritler yeniden çizilir. Twin-GaN'de (1.068 pad, 1.342 via, 2.380
+  bakır öğe, 2000×1200 pencere) kare maliyeti sığdırma/2×/4×/8×/16×
+  seviyelerinde 84 ms'den 5,4–6,1 ms'ye düştü ve ölçümdeki 60 Hz çizim sınırına
+  her yakınlaştırmada ulaştı (medyan 59,7–60,1 fps; sığdırma 11,9'dan 60,1'e,
+  2× 26,5'ten 59,7'ye, 4× 50,9'dan 60,1'e); bırakma öncesi ve sonrası kare
+  piksel piksel aynıdır. Önbellek sınırlarını aşan uzun kaydırmalar medyanda
+  60 fps kaldı (p90 17,6–18,2 ms); 8×'te birkaç üst önbellek kurulum karesi
+  ~27–32 ms sürdü. Tekerlek yakınlaştırma her adımda ekran önbelleklerini
+  yeniden kurar (2×/4×'te ilk kare ~70/130 ms). Tüm kart bitmap'i Twin-GaN'de
+  ~0,4 s (~1 s yoğun on katmanlı kartta), yol önbelleği ~0,07 s sürer.
+  2000×1200'de taban önbelleği ~17 MB, üst önbellek yakınlaştırmaya göre
+  6–91 MB (4×'te tüm kart üst önbelleği ~91 MB) ve kaydırma yedeği yüksek
+  yakınlaştırmada ~17 MB ekler. ~67 MB (1,5× daha az ayrıntı) için
+  `board_view.WORLD_BITMAP_LIMIT` değerini 4096'ya düşürün.
 - **Bakır folyo kalınlığı** katman başına µm olarak düzenlenebilir; yığın
   değerlerinde bırakmak hiçbir şeyi değiştirmez ve özel değer senaryoyla kaydedilir.
 - **İşaretler gizlenebilir** (araç çubuğu pini, `M` veya Katmanlar ve nesneler),

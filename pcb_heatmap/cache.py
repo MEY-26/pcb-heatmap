@@ -22,7 +22,7 @@ import numpy as np
 from . import paths
 from .model import Layer, Pad, RasterBoard, Via
 
-CACHE_VERSION = 1
+CACHE_VERSION = 2
 MAX_ENTRIES = 8
 MAX_BYTES = 512 * 1024 * 1024
 ARRAYS = 'arrays.npz'
