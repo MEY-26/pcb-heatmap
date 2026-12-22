@@ -40,7 +40,7 @@ All checks were run on **Fedora Linux 44** (KDE Plasma, Wayland session) with
 **KiCad 10.0.8**, Python 3.14.10, wxPython 4.2.4 (GTK3) and NumPy 2.4.6, on an
 AMD Ryzen 9 5950X (32 logical CPUs). The native suite ran against the
 distribution's `pcbnew`; the plugin itself was installed and exercised inside the
-Flatpak KiCad build. Result: 140 portable, 50 GUI, 33 native and 8 package tests
+Flatpak KiCad build. Result: 146 portable, 72 GUI, 34 native and 8 package tests
 pass, plus the canvas smoke test and a deterministic PCM build.
 
 [Türkçe](README.tr.md) · [Releases](https://github.com/MEY-26/pcb-heatmap/releases) · [Issues](https://github.com/MEY-26/pcb-heatmap/issues)
