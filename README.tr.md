@@ -103,11 +103,31 @@ Pencere, kontrollerin değil işin etrafında düzenlenmiştir:
   başlangıç tahmini olarak tutar. Altı katmanlı kartta tek ağ için bir uç
   değerini değiştirip yeniden çalıştırmak **17,2 s'den 2,6 s'ye** indi; oturumun
   ilk çalışması tam maliyeti ödemeye devam eder.
-- **Harita açıkken kaydırma ve yakınlaştırma akıcıdır.** Hareket sırasında tüm
-  kartı kapsayan bir bitmap (en fazla 1536 px; yalnız katman veya çizilen nesne
-  sınıfları değişince yenilenir) dönüştürülür; böylece uzaklaştırınca önceki
-  görünüm parçası değil kartın tamamı görünür. Keskin kare hareket bittikten
-  140 ms sonra çizilir (hareket karesi ~4 ms, tam çizim ~350 ms).
+- **Harita açıkken kaydırma ve yakınlaştırma akıcıdır.** Her kare aynı çizim
+  yolunu kullanır; fare bırakıldığında görünüm değişmez. Taban, ekrandan en az
+  ~5× daha ayrıntılıyken (sığdırma yakınlığında) tüm kartı kapsayan bitmap'i
+  (en fazla 6144 px), yakınlaştırınca ise önbelleğe alınmış vektör tabanını
+  kullanır; her ikisi de ekran çözünürlüğünde bir önbelleğe çizilip pencereye
+  1:1 kopyalanır. Statik üst katman (dış çizgi, delikler, via matkapları, pad
+  dış çizgileri ve numaraları, referanslar) da aynı şekilde önbelleğe alınır—
+  piksel bütçesine sığdıkça tüm kart (Twin-GaN'de sığdırma–4×), daha yakında
+  görünüm ve taşma payı—; harita, rol tonları, seçim ve işaretler canlı kalır;
+  böylece fare bırakıldığında kare değişmez ve yeniden çizim olmaz. Yüksek
+  yakınlaştırmada taşma payı aşılınca önbellek kaydırılır ve yalnızca yeni
+  açılan şeritler yeniden çizilir. Twin-GaN'de (1.068 pad, 1.342 via, 2.380
+  bakır öğe, 2000×1200 pencere) kare maliyeti sığdırma/2×/4×/8×/16×
+  seviyelerinde 84 ms'den 5,4–6,1 ms'ye düştü ve ölçümdeki 60 Hz çizim sınırına
+  her yakınlaştırmada ulaştı (medyan 59,7–60,1 fps; sığdırma 11,9'dan 60,1'e,
+  2× 26,5'ten 59,7'ye, 4× 50,9'dan 60,1'e); bırakma öncesi ve sonrası kare
+  piksel piksel aynıdır. Önbellek sınırlarını aşan uzun kaydırmalar medyanda
+  60 fps kaldı (p90 17,6–18,2 ms); 8×'te birkaç üst önbellek kurulum karesi
+  ~27–32 ms sürdü. Tekerlek yakınlaştırma her adımda ekran önbelleklerini
+  yeniden kurar (2×/4×'te ilk kare ~70/130 ms). Tüm kart bitmap'i Twin-GaN'de
+  ~0,4 s (~1 s yoğun on katmanlı kartta), yol önbelleği ~0,07 s sürer.
+  2000×1200'de taban önbelleği ~17 MB, üst önbellek yakınlaştırmaya göre
+  6–91 MB (4×'te tüm kart üst önbelleği ~91 MB) ve kaydırma yedeği yüksek
+  yakınlaştırmada ~17 MB ekler. ~67 MB (1,5× daha az ayrıntı) için
+  `board_view.WORLD_BITMAP_LIMIT` değerini 4096'ya düşürün.
 - **Bakır folyo kalınlığı** katman başına µm olarak düzenlenebilir; yığın
   değerlerinde bırakmak hiçbir şeyi değiştirmez ve özel değer senaryoyla kaydedilir.
 - **İşaretler gizlenebilir** (araç çubuğu pini, `M` veya Katmanlar ve nesneler),

@@ -27,8 +27,8 @@ PORTABLE_MODULES = (
     'test_stackup', 'test_terminal_split', 'test_theme', 'test_ui_state', 'test_validation', 'test_warm_start',
 )
 GUI_MODULES = (
-    'test_light_buttons', 'test_light_controls', 'test_settings_gui',
-    'test_ui_interactions', 'test_visual_editing',
+    'test_canvas_rendering', 'test_light_buttons', 'test_light_controls',
+    'test_settings_gui', 'test_ui_interactions', 'test_visual_editing',
 )
 NATIVE_MODULES = (
     'test_snapshot', 'test_worker', 'test_visual_worker',
