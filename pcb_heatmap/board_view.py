@@ -1840,10 +1840,14 @@ class BoardCanvas(wx.Panel):
             gc.DrawBitmap(self._overlay_bitmap, x, y,
                           cols * cell * self.scale, rows * cell * self.scale)
             return
-        sub = self._overlay_bitmap.GetSubBitmap(wx.Rect(c0, r0, c1 - c0, r1 - r0))
+        # Do not slice with Bitmap.GetSubBitmap: on MSW it drops the alpha
+        # channel.  Clip the full bitmap to the visible cells instead.
         sx, sy = self.world_to_screen(origin_x + c0 * cell, origin_y + r0 * cell)
-        gc.DrawBitmap(sub, sx, sy,
-                      (c1 - c0) * cell * self.scale, (r1 - r0) * cell * self.scale)
+        ex, ey = self.world_to_screen(origin_x + c1 * cell, origin_y + r1 * cell)
+        gc.Clip(sx, sy, ex - sx, ey - sy)
+        gc.DrawBitmap(self._overlay_bitmap, x, y,
+                      cols * cell * self.scale, rows * cell * self.scale)
+        gc.ResetClip()
 
     def _top_whole_geometry(self, w, h):
         """Screen-pixel bitmap size for a whole-board top cache, or None."""

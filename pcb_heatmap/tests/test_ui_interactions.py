@@ -540,6 +540,8 @@ class CanvasRenderTests(unittest.TestCase):
                                      f'Overlay cell must be painted at zoom {zoom}x')
 
     def test_top_layer_cache_is_reused_for_low_zoom_pans(self):
+        if not self.canvas._top_cache_works():
+            self.skipTest('this backend cannot composite a transparent top cache')
         self.canvas.fit_board()
         self.canvas.set_markers([{'id': 'm1', 'kind': 'source', 'pad_ids': [],
                                   'points': [{'layer': 0, 'x_mm': 53.0, 'y_mm': 40.2}],
@@ -562,6 +564,8 @@ class CanvasRenderTests(unittest.TestCase):
                            'Selection outline stays live above the cached top')
 
     def test_top_cache_tracks_layer_visibility_and_overlay_not_markers(self):
+        if not self.canvas._top_cache_works():
+            self.skipTest('this backend cannot composite a transparent top cache')
         self.canvas.fit_board()
         self.canvas.set_markers([{'id': 'm1', 'kind': 'source', 'pad_ids': ['p'], 'label': '5 V'}])
         self.render()
