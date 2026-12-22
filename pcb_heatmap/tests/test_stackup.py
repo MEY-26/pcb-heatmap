@@ -1,12 +1,11 @@
 """Stackup matching tolerates renamed copper layers (KiCad aliases)."""
 from __future__ import annotations
 
-import json
 from pathlib import Path
 import tempfile
 import unittest
 
-from pcb_heatmap import extractor
+from pcb_heatmap import stackup as stackup_parser
 from pcb_heatmap.model import AnalysisError
 
 
@@ -71,7 +70,7 @@ class StackupTests(unittest.TestCase):
             '      (layer "B.Cu" (type "copper") (thickness 0.035))',
         ])
         self.path.write_text(text, encoding='utf-8')
-        ids, layers, thickness, warnings = extractor._read_stackup(self.path, board)
+        ids, layers, thickness, warnings = stackup_parser._read_stackup(self.path, board)
         self.assertEqual(ids, [0, 4, 6, 2])
         self.assertEqual([layer.name for layer in layers],
                          ['F.Cu', 'PWR.Cu', 'GND.Cu', 'B.Cu'])
@@ -91,7 +90,7 @@ class StackupTests(unittest.TestCase):
         ])
         self.path.write_text(text, encoding='utf-8')
         with self.assertRaisesRegex(AnalysisError, 'does not match'):
-            extractor._read_stackup(self.path, board)
+            stackup_parser._read_stackup(self.path, board)
 
     def test_missing_copper_layer_is_rejected(self):
         board = FakeBoard([0, 4, 2],
@@ -103,7 +102,7 @@ class StackupTests(unittest.TestCase):
         ])
         self.path.write_text(text, encoding='utf-8')
         with self.assertRaisesRegex(AnalysisError, 'does not match'):
-            extractor._read_stackup(self.path, board)
+            stackup_parser._read_stackup(self.path, board)
 
 
 if __name__ == '__main__':
